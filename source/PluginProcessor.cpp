@@ -1,41 +1,14 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
-#include "dsp/Voice.h"
-
-namespace lumen::param
-{
-    juce::AudioProcessorValueTreeState::ParameterLayout createLayout()
-    {
-        using namespace juce;
-        AudioProcessorValueTreeState::ParameterLayout layout;
-
-        auto timeRange = NormalisableRange<float> (0.001f, 10.0f, 0.0f, 0.3f);
-
-        layout.add (std::make_unique<AudioParameterFloat> (ParameterID { masterGain, version }, "Master",
-                                                           NormalisableRange<float> (-60.0f, 6.0f, 0.1f), -6.0f,
-                                                           AudioParameterFloatAttributes().withLabel ("dB")));
-        layout.add (std::make_unique<AudioParameterFloat> (ParameterID { attack,  version }, "Attack",  timeRange, 0.005f,
-                                                           AudioParameterFloatAttributes().withLabel ("s")));
-        layout.add (std::make_unique<AudioParameterFloat> (ParameterID { decay,   version }, "Decay",   timeRange, 0.3f,
-                                                           AudioParameterFloatAttributes().withLabel ("s")));
-        layout.add (std::make_unique<AudioParameterFloat> (ParameterID { sustain, version }, "Sustain",
-                                                           NormalisableRange<float> (0.0f, 1.0f), 0.7f));
-        layout.add (std::make_unique<AudioParameterFloat> (ParameterID { release, version }, "Release", timeRange, 0.3f,
-                                                           AudioParameterFloatAttributes().withLabel ("s")));
-        layout.add (std::make_unique<AudioParameterFloat> (ParameterID { cutoff,  version }, "Cutoff",
-                                                           NormalisableRange<float> (20.0f, 20000.0f, 0.0f, 0.25f), 8000.0f,
-                                                           AudioParameterFloatAttributes().withLabel ("Hz")));
-        return layout;
-    }
-}
 
 LumenProcessor::LumenProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      apvts (*this, nullptr, "LumenState", lumen::param::createLayout())
+      apvts (*this, nullptr, "LumenState", lumen::param::createLayout()),
+      voiceParams (apvts)
 {
     constexpr int numVoices = 16;
     for (int i = 0; i < numVoices; ++i)
-        synth.addVoice (new lumen::Voice (apvts));
+        synth.addVoice (new lumen::Voice (voiceParams, wavetables));
 
     synth.addSound (new lumen::Sound());
 }

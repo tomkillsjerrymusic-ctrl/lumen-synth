@@ -5,6 +5,8 @@
 #include <juce_dsp/juce_dsp.h>
 
 #include "Parameters.h"
+#include "dsp/Wavetable.h"
+#include "dsp/Voice.h"
 
 class LumenProcessor final : public juce::AudioProcessor
 {
@@ -36,12 +38,15 @@ public:
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
-    juce::AudioProcessorValueTreeState apvts;
+    const lumen::WavetableBank& getWavetables() const noexcept { return wavetables; }
 
-    // Lets the editor show which notes are held (on-screen keyboard).
-    juce::MidiKeyboardState keyboardState;
+    juce::AudioProcessorValueTreeState apvts;
+    juce::MidiKeyboardState keyboardState;   // on-screen keyboard
 
 private:
+    // Declaration order matters: apvts -> wavetables -> voiceParams -> synth.
+    lumen::WavetableBank wavetables;
+    lumen::VoiceParams voiceParams;
     juce::Synthesiser synth;
     juce::dsp::Gain<float> masterGain;
 

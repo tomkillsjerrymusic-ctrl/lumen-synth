@@ -32,9 +32,13 @@ juce_add_plugin(Lumen
 )
 
 target_sources(Lumen PRIVATE
+    source/Parameters.cpp
     source/PluginProcessor.cpp
     source/PluginEditor.cpp
     source/dsp/Voice.cpp
+    source/dsp/Wavetable.cpp
+    source/ui/ParamSection.cpp
+    source/ui/WaveDisplay.cpp
 )
 
 target_include_directories(Lumen PRIVATE source)
@@ -54,4 +58,31 @@ target_link_libraries(Lumen
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags
+)
+
+# ---- Offline render test ------------------------------------------------------
+# Compiles the plug-in sources directly into a console app (no host needed).
+juce_add_console_app(LumenRenderTest PRODUCT_NAME "LumenRenderTest")
+target_sources(LumenRenderTest PRIVATE
+    tests/RenderTest.cpp
+    source/Parameters.cpp
+    source/PluginProcessor.cpp
+    source/PluginEditor.cpp
+    source/dsp/Voice.cpp
+    source/dsp/Wavetable.cpp
+    source/ui/ParamSection.cpp
+    source/ui/WaveDisplay.cpp
+)
+target_include_directories(LumenRenderTest PRIVATE source)
+target_compile_definitions(LumenRenderTest PRIVATE
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+    JucePlugin_Name="Lumen"
+    JucePlugin_VersionString="${PROJECT_VERSION}"
+)
+target_link_libraries(LumenRenderTest PRIVATE
+    juce::juce_audio_utils
+    juce::juce_dsp
+    juce::juce_recommended_config_flags
+    juce::juce_recommended_warning_flags
 )
