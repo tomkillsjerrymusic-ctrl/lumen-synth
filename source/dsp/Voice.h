@@ -5,24 +5,32 @@
 #include <juce_dsp/juce_dsp.h>
 
 #include "Parameters.h"
+#include "ModDisplay.h"
 #include "Wavetable.h"
 #include "WavetableOscillator.h"
 
 namespace lumen
 {
-    // Cached raw parameter pointers, shared by all voices (read-only, lock-free).
+    // Cached parameter pointers, shared by all voices (read-only, lock-free).
     struct VoiceParams
     {
         using P = std::atomic<float>*;
-        struct Osc { P on, table, pos, level, oct, semi, fine, unison, detune, pan; };
-        struct Flt { P on, type, cutoff, res, drive, env, key; };
-        struct Env { P attack, decay, sustain, release; };
-        struct Lfo { P shape, rate, amount, dest; };
+        struct Osc  { P on, table, oct, semi, unison; };
+        struct Flt  { P on, type, key; };
+        struct Env  { P attack, decay, sustain, release; };
+        struct Lfo  { P shape; };
+        struct Slot { P src, tgt, amt; };
 
         std::array<Osc, param::numOscs> osc;
         std::array<Flt, param::numFilters> flt;
         std::array<Env, param::numEnvs> env;
         std::array<Lfo, param::numLfos> lfo;
+        std::array<Slot, param::numModSlots> slots;
+
+        // Modulatable parameters, indexed by param::tgt.
+        std::array<P, param::tgt::count> targetRaw;
+        std::array<juce::RangedAudioParameter*, param::tgt::count> targetParam;
+
         P routing, bendRange;
 
         explicit VoiceParams (juce::AudioProcessorValueTreeState& state);
@@ -35,11 +43,11 @@ namespace lumen
     };
 
     // Voice: 3 wavetable oscillators -> 2 filters (serial/parallel) -> amp envelope.
-    // Modulation (envelopes, LFOs) is evaluated every 32 samples.
+    // Sources and the mod matrix are evaluated every 32 samples.
     class Voice final : public juce::SynthesiserVoice
     {
     public:
-        Voice (const VoiceParams& params, const WavetableBank& bank);
+        Voice (const VoiceParams& params, const WavetableBank& bank, ModDisplay& display, int id);
 
         void prepare (double sampleRate, int maxBlockSize);
 
@@ -55,25 +63,31 @@ namespace lumen
 
         struct LfoState { double phase = 0.0; float held = 0.0f; };
 
-        void updateEnvelopes();
+        float modulated (int target) const noexcept;
         float lfoValue (int index, int numSamples);
-        void processFilter (int index, juce::dsp::AudioBlock<float>& block, float cutoffOctaves);
+        void updateEnvelopes();
+        void evaluateModulation (int numSamples);
+        void processFilter (int index, juce::dsp::AudioBlock<float>& block, float cutoffHz);
         void renderChunk (float* left, float* right, int numSamples);
+        void finishNote();
 
         const VoiceParams& p;
         const WavetableBank& bank;
+        ModDisplay& display;
+        const int id;
 
         std::array<WavetableOscillator, param::numOscs> oscs;
         std::array<juce::dsp::StateVariableTPTFilter<float>, param::numFilters> svf;
         std::array<juce::dsp::LadderFilter<float>, param::numFilters> ladder;
         std::array<LfoState, param::numLfos> lfoState;
-        juce::ADSR ampEnv, fltEnv;
+        std::array<float, param::tgt::count> offsets {};
+        std::array<float, param::numModSources> sources {};
+        juce::ADSR ampEnv, fltEnv, modEnv;
         juce::Random rng;
 
         double sampleRate = 44100.0;
         int note = 60;
         float velocity = 1.0f;
         float bendSemis = 0.0f;
-        int pitchWheel = 8192;
     };
 }

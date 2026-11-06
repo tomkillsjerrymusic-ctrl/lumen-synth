@@ -31,15 +31,20 @@ juce_add_plugin(Lumen
     COPY_PLUGIN_AFTER_BUILD FALSE
 )
 
-target_sources(Lumen PRIVATE
+set(LUMEN_SOURCES
     source/Parameters.cpp
     source/PluginProcessor.cpp
     source/PluginEditor.cpp
     source/dsp/Voice.cpp
     source/dsp/Wavetable.cpp
+    source/ui/Displays.cpp
+    source/ui/MatrixView.cpp
+    source/ui/ModKnob.cpp
+    source/ui/ModMatrix.cpp
     source/ui/ParamSection.cpp
-    source/ui/WaveDisplay.cpp
 )
+
+target_sources(Lumen PRIVATE ${LUMEN_SOURCES})
 
 target_include_directories(Lumen PRIVATE source)
 
@@ -63,20 +68,12 @@ target_link_libraries(Lumen
 # ---- Offline render test ------------------------------------------------------
 # Compiles the plug-in sources directly into a console app (no host needed).
 juce_add_console_app(LumenRenderTest PRODUCT_NAME "LumenRenderTest")
-target_sources(LumenRenderTest PRIVATE
-    tests/RenderTest.cpp
-    source/Parameters.cpp
-    source/PluginProcessor.cpp
-    source/PluginEditor.cpp
-    source/dsp/Voice.cpp
-    source/dsp/Wavetable.cpp
-    source/ui/ParamSection.cpp
-    source/ui/WaveDisplay.cpp
-)
+target_sources(LumenRenderTest PRIVATE tests/RenderTest.cpp ${LUMEN_SOURCES})
 target_include_directories(LumenRenderTest PRIVATE source)
 target_compile_definitions(LumenRenderTest PRIVATE
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
+    JUCE_MODAL_LOOPS_PERMITTED=1
     JucePlugin_Name="Lumen"
     JucePlugin_VersionString="${PROJECT_VERSION}"
 )

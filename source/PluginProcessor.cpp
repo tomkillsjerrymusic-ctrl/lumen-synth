@@ -8,7 +8,7 @@ LumenProcessor::LumenProcessor()
 {
     constexpr int numVoices = 16;
     for (int i = 0; i < numVoices; ++i)
-        synth.addVoice (new lumen::Voice (voiceParams, wavetables));
+        synth.addVoice (new lumen::Voice (voiceParams, wavetables, modDisplay, i));
 
     synth.addSound (new lumen::Sound());
 }
@@ -39,6 +39,13 @@ void LumenProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     buffer.clear();
 
     keyboardState.processNextMidiBuffer (midi, 0, buffer.getNumSamples(), true);
+
+    for (const auto meta : midi)
+    {
+        const auto msg = meta.getMessage();
+        if (msg.isControllerOfType (1))
+            modDisplay.modWheel.store ((float) msg.getControllerValue() / 127.0f);
+    }
     synth.renderNextBlock (buffer, midi, 0, buffer.getNumSamples());
 
     masterGain.setGainDecibels (apvts.getRawParameterValue (lumen::param::masterGain)->load());

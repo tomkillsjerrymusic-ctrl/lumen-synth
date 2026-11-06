@@ -1,22 +1,33 @@
 #include "PluginEditor.h"
-#include "ui/Theme.h"
 
 using namespace lumen;
 
 LumenEditor::LumenEditor (LumenProcessor& p)
     : AudioProcessorEditor (&p),
       processor (p),
+      matrix (p.apvts),
       keyboard (p.keyboardState, juce::MidiKeyboardComponent::horizontalKeyboard)
 {
-    lnf.setColourScheme (juce::LookAndFeel_V4::getMidnightColourScheme());
-    lnf.setColour (juce::PopupMenu::backgroundColourId, theme::panel);
-    lnf.setColour (juce::BubbleComponent::backgroundColourId, theme::panel);
-    lnf.setColour (juce::BubbleComponent::outlineColourId, theme::panelEdge);
-    lnf.setColour (juce::TooltipWindow::textColourId, theme::text);
-    lnf.setColour (juce::Label::textColourId, theme::text);
     setLookAndFeel (&lnf);
-
     auto& s = processor.apvts;
+    const auto& md = processor.getModDisplay();
+
+    // ---- Tabs -----------------------------------------------------------------
+    for (auto* tab : { &mainTab, &matrixTab })
+    {
+        tab->setClickingTogglesState (true);
+        tab->setRadioGroupId (1);
+        addAndMakeVisible (*tab);
+    }
+    matrixTab.setComponentID ("matrixTab");
+    mainTab.onClick   = [this] { showPage (false); };
+    matrixTab.onClick = [this] { showPage (true); };
+    addAndMakeVisible (mainPage);
+
+    // ---- Hero display -----------------------------------------------------------
+    hero = std::make_unique<HeroDisplay> (s, processor.getWavetables(), md);
+    hero->onOscSelected = [this] (int i) { selectOsc (i); };
+    mainPage.addAndMakeVisible (*hero);
 
     // ---- Oscillators ----------------------------------------------------------
     for (int i = 0; i < param::numOscs; ++i)
@@ -26,10 +37,8 @@ LumenEditor::LumenEditor (LumenProcessor& p)
         for (auto* n : { "on", "table", "pos", "level", "pan", "oct", "semi", "fine", "unison", "detune" })
             ids.add (param::osc (i, n));
 
-        auto& sec = addSection (std::make_unique<ParamSection> ("Osc " + letter, theme::forOsc (i), s, ids, 6, "Osc " + letter + " "));
-        auto display = std::make_unique<WaveDisplay> (s, processor.getWavetables(), i, theme::forOsc (i));
-        sec.setDisplay (display.get(), 96);
-        waveDisplays.push_back (std::move (display));
+        auto& sec = addSection (std::make_unique<ParamSection> ("Osc " + letter, theme::forOsc (i), s, matrix, md, ids, 11, "Osc " + letter + " "));
+        sec.onHeaderClicked = [this, i] { selectOsc (i); };
         oscRow.push_back (&sec);
     }
 
@@ -40,55 +49,118 @@ LumenEditor::LumenEditor (LumenProcessor& p)
         for (auto* n : { "on", "type", "cutoff", "res", "drive", "env", "key" })
             ids.add (param::filter (i, n));
         const auto name = "Filter " + juce::String (i + 1);
-        filterRow.push_back (&addSection (std::make_unique<ParamSection> (name, theme::filter, s, ids, 8, name + " ")));
+        filterRow.push_back (&addSection (std::make_unique<ParamSection> (name, theme::filter, s, matrix, md, ids, 8, name + " ")));
     }
-    filterRow.push_back (&addSection (std::make_unique<ParamSection> ("Global", theme::global, s,
-        juce::StringArray { param::filterRouting, param::bendRange, param::masterGain }, 4, "")));
+    {
+        auto& global = addSection (std::make_unique<ParamSection> ("Global", theme::global, s, matrix, md,
+            juce::StringArray { param::filterRouting, param::bendRange, param::masterGain }, 4, ""));
+        addChip (global, param::srcModWheel, "MW");
+        addChip (global, param::srcVelocity, "VEL");
+        filterRow.push_back (&global);
+    }
 
     // ---- Envelopes + LFOs -----------------------------------------------------
-    const char* envTitles[] = { "Amp Env", "Filter Env" };
+    const char* envTitles[] = { "Amp Env", "Filter Env", "Mod Env" };
+    const int envSources[]  = { -1, param::srcFilterEnv, param::srcModEnv };
     for (int i = 0; i < param::numEnvs; ++i)
     {
         juce::StringArray ids;
         for (auto* n : { "attack", "decay", "sustain", "release" })
             ids.add (param::env (i, n));
-        modRow.push_back (&addSection (std::make_unique<ParamSection> (envTitles[i], theme::env, s, ids, 4, juce::String (envTitles[i]) + " ")));
+
+        const auto colour = envSources[i] >= 0 ? theme::forSource (envSources[i]) : theme::env;
+        auto& sec = addSection (std::make_unique<ParamSection> (envTitles[i], colour, s, matrix, md, ids, 4, juce::String (envTitles[i]) + " "));
+        envDisplays.push_back (std::make_unique<EnvDisplay> (s, i, colour));
+        sec.setDisplay (envDisplays.back().get(), 46);
+        if (envSources[i] >= 0)
+            addChip (sec, envSources[i], i == 1 ? "FLT ENV" : "MOD ENV");
+        modRow.push_back (&sec);
     }
     for (int i = 0; i < param::numLfos; ++i)
     {
-        juce::StringArray ids;
-        for (auto* n : { "shape", "rate", "amount", "dest" })
-            ids.add (param::lfo (i, n));
         const auto name = "LFO " + juce::String (i + 1);
-        modRow.push_back (&addSection (std::make_unique<ParamSection> (name, theme::lfo, s, ids, 6, name + " ")));
+        const int src = param::srcLfo1 + i;
+        auto& sec = addSection (std::make_unique<ParamSection> (name, theme::forSource (src), s, matrix, md,
+                                                               juce::StringArray { param::lfo (i, "shape"), param::lfo (i, "rate") }, 3, name + " "));
+        lfoDisplays.push_back (std::make_unique<LfoDisplay> (s, md, i, theme::forSource (src)));
+        sec.setDisplay (lfoDisplays.back().get(), 46);
+        addChip (sec, src, "LFO " + juce::String (i + 1));
+        modRow.push_back (&sec);
     }
+
+    // ---- Matrix page ------------------------------------------------------------
+    matrixView = std::make_unique<MatrixView> (s, matrix);
+    addChildComponent (*matrixView);
 
     keyboard.setColour (juce::MidiKeyboardComponent::keyDownOverlayColourId, theme::oscA.withAlpha (0.6f));
     keyboard.setColour (juce::MidiKeyboardComponent::mouseOverKeyOverlayColourId, theme::oscA.withAlpha (0.25f));
     addAndMakeVisible (keyboard);
 
+    selectOsc (0);
+    mainTab.setToggleState (true, juce::dontSendNotification);
+
     setResizable (true, true);
-    setResizeLimits (1000, 640, 1900, 1200);
-    setSize (1160, 740);
+    setResizeLimits (1040, 680, 1900, 1240);
+    setSize (1200, 780);
+
+    startTimerHz (30);
 }
 
 LumenEditor::~LumenEditor()
 {
+    stopTimer();
     setLookAndFeel (nullptr);
 }
 
 ParamSection& LumenEditor::addSection (std::unique_ptr<ParamSection> section)
 {
-    addAndMakeVisible (*section);
+    mainPage.addAndMakeVisible (*section);
     sections.push_back (std::move (section));
     return *sections.back();
+}
+
+DragChip& LumenEditor::addChip (ParamSection& section, int source, const juce::String& text)
+{
+    chips.push_back (std::make_unique<DragChip> (source, text));
+    auto& chip = *chips.back();
+    section.addHeaderItem (chip, chip.getPreferredWidth());
+    return chip;
+}
+
+void LumenEditor::selectOsc (int index)
+{
+    hero->setOsc (index);
+    for (int i = 0; i < (int) oscRow.size(); ++i)
+        oscRow[(size_t) i]->setSelected (i == index);
+}
+
+void LumenEditor::showPage (bool showMatrix)
+{
+    mainPage.setVisible (! showMatrix);
+    matrixView->setVisible (showMatrix);
+}
+
+void LumenEditor::timerCallback()
+{
+    if (mainPage.isVisible())
+    {
+        for (auto& sec : sections)
+            sec->refreshModulation();
+        hero->refresh();
+        for (auto& d : envDisplays) d->refresh();
+        for (auto& d : lfoDisplays) d->refresh();
+    }
+    else
+    {
+        matrixView->refresh();
+    }
 }
 
 void LumenEditor::paint (juce::Graphics& g)
 {
     g.fillAll (theme::background);
 
-    auto header = getLocalBounds().reduced (14, 0).removeFromTop (40);
+    auto header = getLocalBounds().reduced (14, 0).removeFromTop (44);
 
     g.setColour (theme::oscA);
     g.setFont (juce::FontOptions (22.0f, juce::Font::bold));
@@ -96,22 +168,44 @@ void LumenEditor::paint (juce::Graphics& g)
 
     g.setColour (theme::textDim);
     g.setFont (juce::FontOptions (12.0f));
-    g.drawText ("v" JucePlugin_VersionString "  |  M1 wavetable engine", header, juce::Justification::centredRight);
+    g.drawText ("v" JucePlugin_VersionString "  |  M2 modulation", header, juce::Justification::centredRight);
 }
 
 void LumenEditor::resized()
 {
     auto area = getLocalBounds().reduced (10);
-    area.removeFromTop (34);
+    auto header = area.removeFromTop (34);
+    auto tabs = header.withSizeKeepingCentre (240, 28);
+    mainTab.setBounds (tabs.removeFromLeft (110));
+    tabs.removeFromLeft (8);
+    matrixTab.setBounds (tabs);
+    area.removeFromTop (6);
 
-    keyboard.setBounds (area.removeFromBottom (juce::jmax (60, getHeight() / 10)));
+    keyboard.setBounds (area.removeFromBottom (juce::jmax (56, getHeight() / 12)));
     area.removeFromBottom (8);
 
+    matrixView->setBounds (area);
+    mainPage.setBounds (area);
+
+    // ---- Main page layout (local coordinates) ----------------------------------
+    auto page = mainPage.getLocalBounds();
     const int gap = 8;
-    const int total = area.getHeight() - 2 * gap;
-    auto oscArea    = area.removeFromTop (total * 46 / 100); area.removeFromTop (gap);
-    auto filterArea = area.removeFromTop (total * 27 / 100); area.removeFromTop (gap);
-    auto modArea    = area;
+    const int total = page.getHeight() - 2 * gap;
+    auto top    = page.removeFromTop (total * 47 / 100); page.removeFromTop (gap);
+    auto middle = page.removeFromTop (total * 22 / 100); page.removeFromTop (gap);
+    auto bottom = page;
+
+    // Top: oscillator strips (left) + hero (right)
+    auto oscArea = top.removeFromLeft (top.getWidth() * 60 / 100);
+    top.removeFromLeft (gap);
+    hero->setBounds (top);
+
+    const int oscH = (oscArea.getHeight() - 2 * gap) / 3;
+    for (auto* sec : oscRow)
+    {
+        sec->setBounds (oscArea.removeFromTop (oscH));
+        oscArea.removeFromTop (gap);
+    }
 
     auto layoutRow = [gap] (juce::Rectangle<int> row, const std::vector<ParamSection*>& items, const std::vector<int>& weights)
     {
@@ -127,7 +221,6 @@ void LumenEditor::resized()
         }
     };
 
-    layoutRow (oscArea,    oscRow,    { 1, 1, 1 });
-    layoutRow (filterArea, filterRow, { 8, 8, 4 });
-    layoutRow (modArea,    modRow,    { 1, 1, 1, 1 });
+    layoutRow (middle, filterRow, { 8, 8, 4 });
+    layoutRow (bottom, modRow,    { 4, 4, 4, 3, 3 });
 }

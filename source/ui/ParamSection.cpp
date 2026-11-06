@@ -1,10 +1,12 @@
 #include "ParamSection.h"
 #include "Theme.h"
+#include <map>
 
 namespace lumen
 {
     ParamSection::ParamSection (const juce::String& t, juce::Colour c,
                                 juce::AudioProcessorValueTreeState& state,
+                                ModMatrix& matrix, const ModDisplay& modDisplay,
                                 const juce::StringArray& ids, int cols, const juce::String& prefix)
         : title (t), colour (c), columns (juce::jmax (1, cols))
     {
@@ -24,23 +26,23 @@ namespace lumen
             // Short on-panel labels; hosts and the value pop-up keep the full name.
             static const std::map<juce::String, juce::String> shortNames {
                 { "Resonance", "Res" }, { "Env Amount", "Env" }, { "Key Track", "Key" },
-                { "Amount", "Amt" }, { "Destination", "Dest" }, { "Bend Range", "Bend" },
-                { "Filter Routing", "Routing" }, { "Position", "Pos" }
+                { "Bend Range", "Bend" }, { "Filter Routing", "Routing" }, { "Position", "Pos" }
             };
             if (auto it = shortNames.find (name); it != shortNames.end())
                 name = it->second;
+
             ctl->label.setText (name, juce::dontSendNotification);
             ctl->label.setJustificationType (juce::Justification::centred);
             ctl->label.setFont (juce::FontOptions (12.0f));
             ctl->label.setColour (juce::Label::textColourId, theme::textDim);
+            ctl->label.setInterceptsMouseClicks (false, false);
 
             if (auto* choice = dynamic_cast<juce::AudioParameterChoice*> (param))
             {
                 auto box = std::make_unique<juce::ComboBox>();
                 box->addItemList (choice->choices, 1);
-                box->setColour (juce::ComboBox::backgroundColourId, theme::background);
-                box->setColour (juce::ComboBox::outlineColourId, theme::panelEdge);
                 box->setColour (juce::ComboBox::arrowColourId, colour);
+                box->setTitle (param->getName (64));
                 ctl->comboAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (state, id, *box);
                 ctl->component = std::move (box);
                 ctl->span = 2;
@@ -55,15 +57,12 @@ namespace lumen
             }
             else
             {
-                auto slider = std::make_unique<juce::Slider> (juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox);
-                slider->setColour (juce::Slider::rotarySliderFillColourId, colour);
-                slider->setColour (juce::Slider::rotarySliderOutlineColourId, theme::panelEdge);
-                slider->setColour (juce::Slider::thumbColourId, theme::text);
-                slider->setPopupDisplayEnabled (true, true, nullptr);
-                slider->setTitle (param->getName (64));
-                ctl->sliderAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (state, id, *slider);
-                ctl->component = std::move (slider);
-                ctl->isKnob = true;
+                auto knob = std::make_unique<ModKnob> (param::modTargetChoiceFor (id) - 1, colour, matrix, modDisplay);
+                knob->setTitle (param->getName (64));
+                ctl->sliderAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (state, id, *knob);
+                knob->setDoubleClickReturnValue (true, param->convertFrom0to1 (param->getDefaultValue()));
+                ctl->knob = knob.get();
+                ctl->component = std::move (knob);
             }
 
             addAndMakeVisible (*ctl->component);
@@ -83,13 +82,42 @@ namespace lumen
         resized();
     }
 
+    void ParamSection::addHeaderItem (juce::Component& item, int widthPx)
+    {
+        headerItems.push_back ({ &item, widthPx });
+        addAndMakeVisible (item);
+        resized();
+    }
+
+    void ParamSection::setSelected (bool s)
+    {
+        if (selected != s)
+        {
+            selected = s;
+            repaint();
+        }
+    }
+
+    void ParamSection::refreshModulation()
+    {
+        for (auto& c : controls)
+            if (c->knob != nullptr)
+                c->knob->refreshModulation();
+    }
+
+    void ParamSection::mouseUp (const juce::MouseEvent& e)
+    {
+        if (onHeaderClicked != nullptr && e.getPosition().y < 26)
+            onHeaderClicked();
+    }
+
     void ParamSection::paint (juce::Graphics& g)
     {
         auto r = getLocalBounds().toFloat().reduced (1.0f);
         g.setColour (theme::panel);
         g.fillRoundedRectangle (r, 8.0f);
-        g.setColour (theme::panelEdge);
-        g.drawRoundedRectangle (r, 8.0f, 1.0f);
+        g.setColour (selected ? colour.withAlpha (0.8f) : theme::panelEdge);
+        g.drawRoundedRectangle (r, 8.0f, selected ? 1.5f : 1.0f);
 
         // Coloured title + accent bar
         auto header = getLocalBounds().removeFromTop (24).reduced (10, 0);
@@ -102,6 +130,14 @@ namespace lumen
 
     void ParamSection::resized()
     {
+        // Header items, right-aligned
+        auto header = getLocalBounds().removeFromTop (24).reduced (8, 4);
+        for (auto it = headerItems.rbegin(); it != headerItems.rend(); ++it)
+        {
+            it->first->setBounds (header.removeFromRight (it->second));
+            header.removeFromRight (4);
+        }
+
         auto area = getLocalBounds().reduced (8, 4);
         area.removeFromTop (20);
 
@@ -115,7 +151,7 @@ namespace lumen
             return;
 
         // Row-major flow; a control that doesn't fit the rest of a row wraps.
-        std::vector<juce::Point<int>> slots;   // (column, row) per control
+        std::vector<juce::Point<int>> slots;
         int col = 0, row = 0;
         for (auto& c : controls)
         {
@@ -134,10 +170,11 @@ namespace lumen
             auto& c = *controls[i];
             const int span = juce::jmin (c.span, columns);
             auto cell = juce::Rectangle<int> (area.getX() + slots[i].x * cellW, area.getY() + slots[i].y * cellH,
-                                              cellW * span, cellH).reduced (4, 2);
+                                              cellW * span, cellH).reduced (3, 1);
+
             c.label.setBounds (cell.removeFromTop (15));
 
-            if (c.isKnob)
+            if (c.knob != nullptr)
             {
                 const int size = juce::jmin (cell.getWidth(), cell.getHeight());
                 c.component->setBounds (cell.withSizeKeepingCentre (size, size));

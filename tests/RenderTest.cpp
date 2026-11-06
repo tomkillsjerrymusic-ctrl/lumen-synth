@@ -54,9 +54,60 @@ namespace
     }
 }
 
-int main()
+// Draws the editor off-screen with a few demo modulations while a note plays.
+static int screenshot (const juce::File& file, bool matrixPage)
+{
+    LumenProcessor proc;
+    using namespace lumen::param;
+    auto slot = [&proc] (int s, int src, const juce::String& targetId, float amt)
+    {
+        setParam (proc, mod (s, "src"), (float) src);
+        setParam (proc, mod (s, "tgt"), (float) modTargetChoiceFor (targetId));
+        setParam (proc, mod (s, "amt"), amt);
+    };
+    slot (0, srcLfo1, osc (0, "pos"), 0.35f);
+    slot (1, srcModEnv, filter (0, "cutoff"), 0.4f);
+    slot (2, srcVelocity, osc (0, "level"), -0.3f);
+    slot (3, srcLfo2, filter (0, "res"), 0.5f);
+    slot (4, srcModWheel, osc (1, "detune"), 0.6f);
+    setParam (proc, osc (1, "on"), 1.0f);
+    setParam (proc, osc (1, "unison"), 5.0f);
+    setParam (proc, env (2, "decay"), 2.0f);
+    setParam (proc, lfo (1, "shape"), 4.0f);
+
+    proc.prepareToPlay (48000.0, 256);
+    juce::AudioBuffer<float> buf (2, 256);
+    for (int b = 0; b < 40; ++b)
+    {
+        juce::MidiBuffer midi;
+        if (b == 0) midi.addEvent (juce::MidiMessage::noteOn (1, 57, 0.9f), 0);
+        proc.processBlock (buf, midi);
+    }
+
+    std::unique_ptr<juce::AudioProcessorEditor> editor (proc.createEditor());
+    editor->setSize (1200, 780);
+    if (matrixPage)
+        if (auto* tab = dynamic_cast<juce::Button*> (editor->findChildWithID ("matrixTab")))
+            tab->triggerClick();
+    juce::MessageManager::getInstance()->runDispatchLoopUntil (300);   // let UI timers run
+
+    const auto image = editor->createComponentSnapshot (editor->getLocalBounds(), true, 2.0f);
+    file.deleteFile();
+    juce::FileOutputStream out (file);
+    juce::PNGImageFormat png;
+    const bool ok = out.openedOk() && png.writeImageToStream (image, out);
+    std::cout << (ok ? "Wrote " : "FAILED to write ") << file.getFullPathName() << "\n";
+    return ok ? 0 : 1;
+}
+
+int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juce;
+
+    if (argc >= 3 && juce::String (argv[1]) == "--screenshot")
+        return screenshot (juce::File::getCurrentWorkingDirectory().getChildFile (argv[2]),
+                           argc >= 4 && juce::String (argv[3]) == "--matrix");
+
     constexpr double sr = 48000.0;
     constexpr int block = 256;
     int failures = 0;
@@ -113,9 +164,18 @@ int main()
         setParam (proc, filter (0, "res"), 1.0f);
         setParam (proc, filter (0, "env"), 1.0f);
         setParam (proc, filterRouting, 1.0f);
-        setParam (proc, lfo (0, "dest"), 2.0f);  setParam (proc, lfo (0, "amount"), 1.0f);
-        setParam (proc, lfo (1, "dest"), 3.0f);  setParam (proc, lfo (1, "amount"), -1.0f);
+        // Mod matrix: LFO 1 -> cutoff, LFO 2 (S&H) -> Osc A position, Mod Env -> Osc B level
+        auto slot = [&proc] (int s, int src, const juce::String& targetId, float amt)
+        {
+            setParam (proc, mod (s, "src"), (float) src);
+            setParam (proc, mod (s, "tgt"), (float) modTargetChoiceFor (targetId));
+            setParam (proc, mod (s, "amt"), amt);
+        };
+        slot (0, srcLfo1, filter (0, "cutoff"), 0.5f);
+        slot (1, srcLfo2, osc (0, "pos"), -1.0f);
+        slot (2, srcModEnv, osc (1, "level"), 1.0f);
         setParam (proc, lfo (1, "shape"), 4.0f);
+        setParam (proc, lfo (0, "rate"), 20.0f);
 
         juce::AudioBuffer<float> out (2, (int) (sr * 2.5));
         const auto start = juce::Time::getMillisecondCounterHiRes();
@@ -141,8 +201,9 @@ int main()
             setParam (proc, osc (i, "unison"), 8.0f);
             setParam (proc, osc (i, "detune"), 1.0f);
         }
-        setParam (proc, lfo (0, "dest"), 1.0f);
-        setParam (proc, lfo (0, "amount"), 1.0f);
+        setParam (proc, mod (0, "src"), (float) srcLfo1);
+        setParam (proc, mod (0, "tgt"), (float) modTargetChoiceFor (osc (0, "fine")));
+        setParam (proc, mod (0, "amt"), 1.0f);
         setParam (proc, bendRange, 24.0f);
 
         proc.prepareToPlay (sr, block);
@@ -163,6 +224,23 @@ int main()
                     finite = finite && std::isfinite (buf.getSample (ch, i));
         }
         check (finite, "extreme pitch: no crash, no NaN/inf");
+    }
+
+    // 4) Mod matrix has an audible effect: Velocity -> Filter 1 cutoff at -100 % darkens the sound.
+    {
+        auto rmsWith = [&] (float amount)
+        {
+            LumenProcessor proc;
+            using namespace lumen::param;
+            setParam (proc, mod (0, "src"), (float) srcVelocity);
+            setParam (proc, mod (0, "tgt"), (float) modTargetChoiceFor (filter (0, "cutoff")));
+            setParam (proc, mod (0, "amt"), amount);
+            juce::AudioBuffer<float> out (2, (int) (sr * 1.0));
+            return render (proc, out, sr, block).rms;
+        };
+        const double dry = rmsWith (0.0f), dark = rmsWith (-1.0f);
+        std::cout << "Velocity->cutoff: rms " << dry << " -> " << dark << "\n";
+        check (dark < dry * 0.7, "mod matrix: velocity -> cutoff darkens the sound");
     }
 
     std::cout << (failures == 0 ? "ALL PASSED\n" : "FAILURES\n");

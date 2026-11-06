@@ -7,6 +7,7 @@
 #include "Parameters.h"
 #include "dsp/Wavetable.h"
 #include "dsp/Voice.h"
+#include "dsp/ModDisplay.h"
 
 class LumenProcessor final : public juce::AudioProcessor
 {
@@ -39,6 +40,7 @@ public:
     void setStateInformation (const void* data, int sizeInBytes) override;
 
     const lumen::WavetableBank& getWavetables() const noexcept { return wavetables; }
+    const lumen::ModDisplay& getModDisplay() const noexcept    { return modDisplay; }
 
     juce::AudioProcessorValueTreeState apvts;
     juce::MidiKeyboardState keyboardState;   // on-screen keyboard
@@ -47,6 +49,7 @@ private:
     // Declaration order matters: apvts -> wavetables -> voiceParams -> synth.
     lumen::WavetableBank wavetables;
     lumen::VoiceParams voiceParams;
+    lumen::ModDisplay modDisplay;
     juce::Synthesiser synth;
     juce::dsp::Gain<float> masterGain;
 

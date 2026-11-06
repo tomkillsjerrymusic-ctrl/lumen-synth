@@ -15,30 +15,36 @@ namespace lumen
         };
 
         for (int i = 0; i < numOscs; ++i)
-            osc[(size_t) i] = { get (param::osc (i, "on")), get (param::osc (i, "table")), get (param::osc (i, "pos")),
-                                get (param::osc (i, "level")), get (param::osc (i, "oct")), get (param::osc (i, "semi")),
-                                get (param::osc (i, "fine")), get (param::osc (i, "unison")), get (param::osc (i, "detune")),
-                                get (param::osc (i, "pan")) };
+            osc[(size_t) i] = { get (param::osc (i, "on")), get (param::osc (i, "table")), get (param::osc (i, "oct")),
+                                get (param::osc (i, "semi")), get (param::osc (i, "unison")) };
 
         for (int i = 0; i < numFilters; ++i)
-            flt[(size_t) i] = { get (filter (i, "on")), get (filter (i, "type")), get (filter (i, "cutoff")),
-                                get (filter (i, "res")), get (filter (i, "drive")), get (filter (i, "env")),
-                                get (filter (i, "key")) };
+            flt[(size_t) i] = { get (filter (i, "on")), get (filter (i, "type")), get (filter (i, "key")) };
 
         for (int i = 0; i < numEnvs; ++i)
             env[(size_t) i] = { get (param::env (i, "attack")), get (param::env (i, "decay")),
                                 get (param::env (i, "sustain")), get (param::env (i, "release")) };
 
         for (int i = 0; i < numLfos; ++i)
-            lfo[(size_t) i] = { get (param::lfo (i, "shape")), get (param::lfo (i, "rate")),
-                                get (param::lfo (i, "amount")), get (param::lfo (i, "dest")) };
+            lfo[(size_t) i] = { get (param::lfo (i, "shape")) };
+
+        for (int i = 0; i < numModSlots; ++i)
+            slots[(size_t) i] = { get (mod (i, "src")), get (mod (i, "tgt")), get (mod (i, "amt")) };
+
+        const auto& targets = modTargets();
+        for (int t = 0; t < tgt::count; ++t)
+        {
+            targetRaw[(size_t) t] = get (targets[(size_t) t].paramId);
+            targetParam[(size_t) t] = s.getParameter (targets[(size_t) t].paramId);
+            jassert (targetParam[(size_t) t] != nullptr);
+        }
 
         routing   = get (filterRouting);
         bendRange = get (param::bendRange);
     }
 
-    Voice::Voice (const VoiceParams& params, const WavetableBank& b)
-        : p (params), bank (b)
+    Voice::Voice (const VoiceParams& params, const WavetableBank& b, ModDisplay& d, int voiceId)
+        : p (params), bank (b), display (d), id (voiceId)
     {
     }
 
@@ -47,6 +53,7 @@ namespace lumen
         sampleRate = sr;
         ampEnv.setSampleRate (sr);
         fltEnv.setSampleRate (sr);
+        modEnv.setSampleRate (sr);
 
         const juce::dsp::ProcessSpec spec { sr, (juce::uint32) chunkSize, 2 };
         for (int i = 0; i < numFilters; ++i)
@@ -58,6 +65,17 @@ namespace lumen
             o.prepare (sr);
     }
 
+    float Voice::modulated (int target) const noexcept
+    {
+        const float raw = p.targetRaw[(size_t) target]->load (std::memory_order_relaxed);
+        const float off = offsets[(size_t) target];
+        if (off == 0.0f)
+            return raw;
+
+        auto* param = p.targetParam[(size_t) target];
+        return param->convertFrom0to1 (juce::jlimit (0.0f, 1.0f, param->convertTo0to1 (raw) + off));
+    }
+
     void Voice::updateEnvelopes()
     {
         auto params = [] (const VoiceParams::Env& e)
@@ -66,6 +84,7 @@ namespace lumen
         };
         ampEnv.setParameters (params (p.env[0]));
         fltEnv.setParameters (params (p.env[1]));
+        modEnv.setParameters (params (p.env[2]));
     }
 
     void Voice::startNote (int midiNote, float vel, juce::SynthesiserSound*, int wheel)
@@ -85,10 +104,14 @@ namespace lumen
 
         for (auto& l : lfoState)
             l = { 0.0, rng.nextFloat() * 2.0f - 1.0f };
+        offsets.fill (0.0f);
 
         updateEnvelopes();
         ampEnv.noteOn();
         fltEnv.noteOn();
+        modEnv.noteOn();
+
+        display.owner.store (id);
     }
 
     void Voice::stopNote (float, bool allowTailOff)
@@ -97,18 +120,29 @@ namespace lumen
         {
             ampEnv.noteOff();
             fltEnv.noteOff();
+            modEnv.noteOff();
         }
         else
         {
             ampEnv.reset();
             fltEnv.reset();
-            clearCurrentNote();
+            modEnv.reset();
+            finishNote();
         }
+    }
+
+    void Voice::finishNote()
+    {
+        int expected = id;
+        if (display.owner.compare_exchange_strong (expected, -1))
+            for (auto& o : display.offsets)
+                o.store (0.0f);
+
+        clearCurrentNote();
     }
 
     void Voice::pitchWheelMoved (int newValue)
     {
-        pitchWheel = newValue;
         bendSemis = (float) (newValue - 8192) / 8192.0f * p.bendRange->load();
     }
 
@@ -128,7 +162,7 @@ namespace lumen
             case LfoShape::SampleHold: v = s.held; break;
         }
 
-        s.phase += p.lfo[(size_t) index].rate->load() * (double) numSamples / sampleRate;
+        s.phase += modulated (tgt::lfoRate (index)) * (double) numSamples / sampleRate;
         if (s.phase >= 1.0)
         {
             s.phase -= std::floor (s.phase);
@@ -137,16 +171,47 @@ namespace lumen
         return v;
     }
 
-    void Voice::processFilter (int index, juce::dsp::AudioBlock<float>& block, float cutoffOctaves)
+    void Voice::evaluateModulation (int n)
     {
-        const auto& f = p.flt[(size_t) index];
-        const auto type = (FilterType) (int) f.type->load();
-        const float res = f.res->load();
-        const float drive = f.drive->load();
+        // Sources (LFO rates use the previous chunk's offsets).
+        for (int i = 0; i < numLfos; ++i)
+            sources[(size_t) (srcLfo1 + i)] = lfoValue (i, n);
 
-        const float keyOct = f.key->load() * (float) (note - 60) / 12.0f;
-        const float cutoff = juce::jlimit (20.0f, (float) (sampleRate * 0.45),
-                                           f.cutoff->load() * std::exp2 (cutoffOctaves + keyOct));
+        sources[srcFilterEnv] = fltEnv.getNextSample();
+        sources[srcModEnv]    = modEnv.getNextSample();
+        for (int i = 1; i < n; ++i)
+        {
+            fltEnv.getNextSample();
+            modEnv.getNextSample();
+        }
+        sources[srcVelocity] = velocity;
+        sources[srcModWheel] = display.modWheel.load (std::memory_order_relaxed);
+
+        // Matrix
+        offsets.fill (0.0f);
+        for (const auto& slot : p.slots)
+        {
+            const int s = (int) slot.src->load (std::memory_order_relaxed);
+            const int t = (int) slot.tgt->load (std::memory_order_relaxed) - 1;
+            if (s > srcNone && s < numModSources && t >= 0 && t < tgt::count)
+                offsets[(size_t) t] += slot.amt->load (std::memory_order_relaxed) * sources[(size_t) s];
+        }
+
+        // Publish for the UI if this is the most recent voice.
+        if (display.owner.load (std::memory_order_relaxed) == id)
+        {
+            for (int t = 0; t < tgt::count; ++t)
+                display.offsets[(size_t) t].store (offsets[(size_t) t], std::memory_order_relaxed);
+            for (int i = 0; i < numLfos; ++i)
+                display.lfoPhase[(size_t) i].store ((float) lfoState[(size_t) i].phase, std::memory_order_relaxed);
+        }
+    }
+
+    void Voice::processFilter (int index, juce::dsp::AudioBlock<float>& block, float cutoff)
+    {
+        const auto type  = (FilterType) (int) p.flt[(size_t) index].type->load();
+        const float res   = modulated (tgt::flt (index, tgt::FltRes));
+        const float drive = modulated (tgt::flt (index, tgt::FltDrive));
 
         juce::dsp::ProcessContextReplacing<float> ctx (block);
 
@@ -184,26 +249,7 @@ namespace lumen
 
     void Voice::renderChunk (float* left, float* right, int n)
     {
-        // ---- Modulation (once per chunk) --------------------------------------
-        float pitchMod = 0.0f, cutoffMod = 0.0f, posMod = 0.0f, levelMul = 1.0f;
-
-        for (int i = 0; i < numLfos; ++i)
-        {
-            const float amount = p.lfo[(size_t) i].amount->load();
-            const float v = lfoValue (i, n) * amount;
-            switch ((LfoDest) (int) p.lfo[(size_t) i].dest->load())
-            {
-                case LfoDest::Off:        break;
-                case LfoDest::Pitch:      pitchMod += v * 12.0f; break;      // +-12 semitones
-                case LfoDest::Cutoff:     cutoffMod += v * 4.0f; break;      // +-4 octaves
-                case LfoDest::WtPosition: posMod += v * 0.5f; break;
-                case LfoDest::Level:      levelMul *= 1.0f - 0.5f * (std::abs (amount) - v); break;   // tremolo, peaks at 1
-            }
-        }
-
-        const float fltEnvValue = fltEnv.getNextSample();
-        for (int i = 1; i < n; ++i)
-            fltEnv.getNextSample();
+        evaluateModulation (n);
 
         // ---- Oscillators ------------------------------------------------------
         juce::FloatVectorOperations::clear (left, n);
@@ -217,15 +263,17 @@ namespace lumen
             if (o.on->load() < 0.5f)
                 continue;
 
-            const float semis = o.oct->load() * 12.0f + o.semi->load() + o.fine->load() * 0.01f + pitchMod + bendSemis;
+            const float semis = o.oct->load() * 12.0f + o.semi->load()
+                              + modulated (tgt::osc (i, tgt::OscFine)) * 0.01f + bendSemis;
+
             oscs[(size_t) i].render (left, right, n,
                                      bank.get ((int) o.table->load()),
                                      baseHz * std::exp2 (semis / 12.0f),
-                                     o.pos->load() + posMod,
-                                     o.level->load(),
+                                     modulated (tgt::osc (i, tgt::OscPos)),
+                                     modulated (tgt::osc (i, tgt::OscLevel)),
                                      (int) o.unison->load(),
-                                     o.detune->load(),
-                                     o.pan->load());
+                                     modulated (tgt::osc (i, tgt::OscDetune)),
+                                     modulated (tgt::osc (i, tgt::OscPan)));
         }
 
         // ---- Filters ----------------------------------------------------------
@@ -233,7 +281,13 @@ namespace lumen
         const bool f2 = p.flt[1].on->load() > 0.5f;
         const bool parallel = p.routing->load() > 0.5f;
 
-        auto octavesFor = [&] (int i) { return cutoffMod + p.flt[(size_t) i].env->load() * 5.0f * fltEnvValue; };
+        auto cutoffFor = [&] (int i)
+        {
+            const float envOct = modulated (tgt::flt (i, tgt::FltEnv)) * 5.0f * sources[srcFilterEnv];
+            const float keyOct = p.flt[(size_t) i].key->load() * (float) (note - 60) / 12.0f;
+            return juce::jlimit (20.0f, (float) (sampleRate * 0.45),
+                                 modulated (tgt::flt (i, tgt::FltCutoff)) * std::exp2 (envOct + keyOct));
+        };
 
         float* chans[] = { left, right };
         juce::dsp::AudioBlock<float> block (chans, 2, (size_t) n);
@@ -246,8 +300,8 @@ namespace lumen
             float* chans2[] = { l2, r2 };
             juce::dsp::AudioBlock<float> block2 (chans2, 2, (size_t) n);
 
-            processFilter (0, block, octavesFor (0));
-            processFilter (1, block2, octavesFor (1));
+            processFilter (0, block, cutoffFor (0));
+            processFilter (1, block2, cutoffFor (1));
 
             juce::FloatVectorOperations::add (left, l2, n);
             juce::FloatVectorOperations::add (right, r2, n);
@@ -256,12 +310,12 @@ namespace lumen
         }
         else
         {
-            if (f1) processFilter (0, block, octavesFor (0));
-            if (f2) processFilter (1, block, octavesFor (1));
+            if (f1) processFilter (0, block, cutoffFor (0));
+            if (f2) processFilter (1, block, cutoffFor (1));
         }
 
         // ---- Amp envelope -------------------------------------------------------
-        const float gain = 0.3f * velocity * levelMul;
+        const float gain = 0.3f * velocity;
         for (int i = 0; i < n; ++i)
         {
             const float e = ampEnv.getNextSample() * gain;
@@ -301,7 +355,7 @@ namespace lumen
 
             if (! ampEnv.isActive())
             {
-                clearCurrentNote();
+                finishNote();
                 break;
             }
         }

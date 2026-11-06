@@ -1,21 +1,24 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <vector>
 
 // Central list of parameter IDs. Never rename an ID once released:
 // hosts store automation and presets by these strings.
 namespace lumen::param
 {
-    inline constexpr int version    = 1;
-    inline constexpr int numOscs    = 3;
-    inline constexpr int numFilters = 2;
-    inline constexpr int numEnvs    = 2;   // 0 = amp, 1 = filter
-    inline constexpr int numLfos    = 2;
+    inline constexpr int version     = 1;
+    inline constexpr int numOscs     = 3;
+    inline constexpr int numFilters  = 2;
+    inline constexpr int numEnvs     = 3;   // 0 = amp, 1 = filter, 2 = mod
+    inline constexpr int numLfos     = 2;
+    inline constexpr int numModSlots = 16;
 
     inline juce::String osc (int i, const char* name)    { return "osc" + juce::String::charToString ((juce::juce_wchar) ('A' + i)) + "_" + name; }
     inline juce::String filter (int i, const char* name) { return "flt" + juce::String (i + 1) + "_" + name; }
     inline juce::String env (int i, const char* name)    { return "env" + juce::String (i + 1) + "_" + name; }
     inline juce::String lfo (int i, const char* name)    { return "lfo" + juce::String (i + 1) + "_" + name; }
+    inline juce::String mod (int slot, const char* name) { return "mod" + juce::String (slot + 1) + "_" + name; }
 
     inline const juce::String masterGain    { "masterGain" };
     inline const juce::String filterRouting { "filterRouting" };
@@ -23,11 +26,35 @@ namespace lumen::param
 
     enum class FilterType { LP12, HP12, BP12, LP24, HP24 };
     enum class LfoShape   { Sine, Triangle, Saw, Square, SampleHold };
-    enum class LfoDest    { Off, Pitch, Cutoff, WtPosition, Level };
+
+    // ---- Modulation sources -------------------------------------------------
+    enum ModSource { srcNone, srcLfo1, srcLfo2, srcFilterEnv, srcModEnv, srcVelocity, srcModWheel, numModSources };
+    inline bool isBipolarSource (int s) { return s == srcLfo1 || s == srcLfo2; }
+
+    // ---- Modulation targets (continuous parameters, fixed order) -------------
+    // A target's modulation is an offset in the parameter's normalised 0..1
+    // range, so depth means the same thing on every knob (as drawn on the ring).
+    namespace tgt
+    {
+        enum OscField { OscPos, OscLevel, OscPan, OscDetune, OscFine, numOscFields };
+        enum FltField { FltCutoff, FltRes, FltDrive, FltEnv, numFltFields };
+
+        constexpr int osc (int i, OscField f)  { return i * numOscFields + f; }
+        constexpr int flt (int i, FltField f)  { return numOscs * numOscFields + i * numFltFields + f; }
+        constexpr int lfoRate (int i)          { return numOscs * numOscFields + numFilters * numFltFields + i; }
+        constexpr int count = numOscs * numOscFields + numFilters * numFltFields + numLfos;
+    }
+
+    struct ModTarget { juce::String paramId; juce::String name; };
+    const std::vector<ModTarget>& modTargets();   // index == tgt:: index
+
+    // Choice index for a target parameter (0 = "None", target t = t + 1).
+    int modTargetChoiceFor (const juce::String& paramId);
 
     juce::StringArray filterTypeNames();
     juce::StringArray lfoShapeNames();
-    juce::StringArray lfoDestNames();
+    juce::StringArray modSourceNames();
+    juce::StringArray modTargetChoices();
 
     juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 }

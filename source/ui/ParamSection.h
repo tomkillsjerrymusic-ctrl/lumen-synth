@@ -2,25 +2,35 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_basics/juce_gui_basics.h>
+#include "ModKnob.h"
 
 namespace lumen
 {
     // A titled panel that builds the right control for each parameter
-    // (knob for numbers, combo box for choices, toggle for on/off) and lays
-    // them out on a grid. An optional display component sits above the grid.
+    // (mod-aware knob for numbers, combo box for choices, toggle for on/off)
+    // and lays them out on a grid. Optional: a display above the grid and
+    // small components (e.g. drag chips) in the header.
     class ParamSection final : public juce::Component
     {
     public:
         ParamSection (const juce::String& title, juce::Colour colour,
                       juce::AudioProcessorValueTreeState& state,
+                      ModMatrix& matrix, const ModDisplay& display,
                       const juce::StringArray& paramIds,
                       int columns, const juce::String& namePrefixToStrip);
         ~ParamSection() override;
 
         void setDisplay (juce::Component* display, int heightPx);
+        void addHeaderItem (juce::Component& item, int widthPx);
+
+        void setSelected (bool shouldBeSelected);
+        std::function<void()> onHeaderClicked;
+
+        void refreshModulation();
 
         void paint (juce::Graphics&) override;
         void resized() override;
+        void mouseUp (const juce::MouseEvent&) override;
 
     private:
         struct Control
@@ -30,15 +40,17 @@ namespace lumen
             std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>   sliderAttachment;
             std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> comboAttachment;
             std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>   buttonAttachment;
-            bool isKnob = false;
+            ModKnob* knob = nullptr;
             int span = 1;   // grid columns used (combo boxes take 2)
         };
 
         juce::String title;
         juce::Colour colour;
         int columns;
+        bool selected = false;
         juce::Component* display = nullptr;
         int displayHeight = 0;
         std::vector<std::unique_ptr<Control>> controls;
+        std::vector<std::pair<juce::Component*, int>> headerItems;
     };
 }
