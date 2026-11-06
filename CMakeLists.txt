@@ -35,6 +35,8 @@ set(LUMEN_SOURCES
     source/Parameters.cpp
     source/PluginProcessor.cpp
     source/PluginEditor.cpp
+    source/dsp/Spectral.cpp
+    source/dsp/SpectralOscillator.cpp
     source/dsp/Voice.cpp
     source/dsp/Wavetable.cpp
     source/ui/Displays.cpp

@@ -65,7 +65,14 @@ static int screenshot (const juce::File& file, bool matrixPage)
         setParam (proc, mod (s, "tgt"), (float) modTargetChoiceFor (targetId));
         setParam (proc, mod (s, "amt"), amt);
     };
-    slot (0, srcLfo1, osc (0, "pos"), 0.35f);
+    slot (0, srcLfo1, osc (0, "specCut"), 0.3f);
+    setParam (proc, osc (0, "mode"), 1.0f);              // Additive
+    setParam (proc, osc (0, "harmonics"), 96.0f);
+    setParam (proc, osc (0, "specFilter"), 1.0f);        // Lowpass
+    setParam (proc, osc (0, "specCut"), 0.45f);
+    setParam (proc, osc (0, "specRes"), 0.6f);
+    setParam (proc, osc (0, "harmonize"), 5.0f);         // Power chord
+    setParam (proc, osc (0, "harmMix"), 0.4f);
     slot (1, srcModEnv, filter (0, "cutoff"), 0.4f);
     slot (2, srcVelocity, osc (0, "level"), -0.3f);
     slot (3, srcLfo2, filter (0, "res"), 0.5f);
@@ -241,6 +248,113 @@ int main (int argc, char** argv)
         const double dry = rmsWith (0.0f), dark = rmsWith (-1.0f);
         std::cout << "Velocity->cutoff: rms " << dry << " -> " << dark << "\n";
         check (dark < dry * 0.7, "mod matrix: velocity -> cutoff darkens the sound");
+    }
+
+    // 5) Spectral engine (M3)
+    {
+        using namespace lumen::param;
+        auto rmsOf = [] (const juce::AudioBuffer<float>& b, int start, int len)
+        {
+            double s = 0.0;
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = start; i < start + len; ++i)
+                    s += (double) b.getSample (ch, i) * b.getSample (ch, i);
+            return std::sqrt (s / (2.0 * len));
+        };
+        auto renderWith = [&] (std::function<void (LumenProcessor&)> setup, juce::AudioBuffer<float>& out)
+        {
+            LumenProcessor proc;
+            setup (proc);
+            return render (proc, out, sr, block);
+        };
+
+        // a) Spectral mode of a wavetable is as loud as the wave mode (checks iFFT scaling).
+        juce::AudioBuffer<float> wave (2, (int) sr), spec (2, (int) sr);
+        auto rWave = renderWith ([] (LumenProcessor&) {}, wave);
+        auto rSpec = renderWith ([] (LumenProcessor& p) { setParam (p, osc (0, "spectral"), 1.0f); }, spec);
+        std::cout << "Wave vs spectral mode rms: " << rWave.rms << " vs " << rSpec.rms << "\n";
+        check (rSpec.finite && rSpec.rms > rWave.rms * 0.75 && rSpec.rms < rWave.rms * 1.33, "spectral mode matches wave mode loudness");
+
+        // b) Additive oscillator
+        juce::AudioBuffer<float> add (2, (int) sr);
+        auto rAdd = renderWith ([] (LumenProcessor& p) { setParam (p, osc (0, "mode"), 1.0f); }, add);
+        std::cout << "Additive: peak " << rAdd.peak << ", rms " << rAdd.rms << "\n";
+        check (rAdd.finite && rAdd.rms > 0.01 && rAdd.peak < 1.0f, "additive: audible, finite, no clipping");
+
+        // c) Spectral low-pass darkens
+        juce::AudioBuffer<float> lp (2, (int) sr), noLp (2, (int) sr);
+        auto rLp = renderWith ([] (LumenProcessor& p)
+        {
+            setParam (p, osc (0, "mode"), 1.0f);
+            setParam (p, osc (0, "specFilter"), 1.0f);
+            setParam (p, osc (0, "specCut"), 0.15f);
+            setParam (p, filter (0, "on"), 0.0f);
+        }, lp);
+        auto rNoLp = renderWith ([] (LumenProcessor& p) { setParam (p, osc (0, "mode"), 1.0f); setParam (p, filter (0, "on"), 0.0f); }, noLp);
+        // High-frequency content: RMS of the first difference (a crude high-pass).
+        auto hfRms = [] (const juce::AudioBuffer<float>& b)
+        {
+            double s = 0.0;
+            for (int i = 1; i < b.getNumSamples(); ++i)
+            {
+                const double d = b.getSample (0, i) - b.getSample (0, i - 1);
+                s += d * d;
+            }
+            return std::sqrt (s / b.getNumSamples());
+        };
+        const double hfDry = hfRms (noLp), hfLp = hfRms (lp);
+        std::cout << "Spectral LP: high-frequency rms " << hfDry << " -> " << hfLp << " (overall " << rNoLp.rms << " -> " << rLp.rms << ")\n";
+        check (hfLp < hfDry * 0.3, "spectral filter: low-pass removes high frequencies");
+
+        // d) Blur makes the attack swell in
+        juce::AudioBuffer<float> blurred (2, (int) sr);
+        renderWith ([] (LumenProcessor& p) { setParam (p, osc (0, "mode"), 1.0f); setParam (p, osc (0, "blur"), 1.0f); }, blurred);
+        const int early = (int) (0.05 * sr);
+        const double eDry = rmsOf (add, 0, early), eBlur = rmsOf (blurred, 0, early);
+        std::cout << "First 50 ms rms: no blur " << eDry << ", blur " << eBlur << "\n";
+        check (eBlur < eDry * 0.5, "blur: attack swells in");
+
+        // e) Stretch (sine bank) and harmonize
+        juce::AudioBuffer<float> st (2, (int) sr);
+        auto rSt = renderWith ([] (LumenProcessor& p)
+        {
+            setParam (p, osc (0, "mode"), 1.0f);
+            setParam (p, osc (0, "stretch"), 0.6f);
+            setParam (p, osc (0, "harmonize"), 3.0f);   // -Octave
+        }, st);
+        std::cout << "Stretch + harmonize: peak " << rSt.peak << ", rms " << rSt.rms << "\n";
+        check (rSt.finite && rSt.rms > 0.01 && rSt.peak < 1.0f, "stretch + harmonize: audible, finite, no clipping");
+
+        // f) CPU worst cases
+        auto cpu = [&] (const juce::String& label, std::function<void (LumenProcessor&)> setup)
+        {
+            LumenProcessor proc;
+            setup (proc);
+            juce::AudioBuffer<float> out (2, (int) (sr * 2.5));
+            const auto t0 = juce::Time::getMillisecondCounterHiRes();
+            auto r = render (proc, out, sr, block);
+            const auto ms = juce::Time::getMillisecondCounterHiRes() - t0;
+            std::cout << label << ": " << juce::String (100.0 * ms / 2500.0, 1) << "% of one core\n";
+            check (r.finite, label + ": finite");
+        };
+        auto heavy = [] (LumenProcessor& p, bool stretched)
+        {
+            for (int i = 0; i < numOscs; ++i)
+            {
+                setParam (p, osc (i, "on"), 1.0f);
+                setParam (p, osc (i, "mode"), 1.0f);
+                setParam (p, osc (i, "harmonics"), 255.0f);
+                setParam (p, osc (i, "unison"), 8.0f);
+                setParam (p, osc (i, "specFilter"), 1.0f);
+                setParam (p, osc (i, "blur"), 0.5f);
+                if (stretched) setParam (p, osc (i, "stretch"), 0.3f);
+            }
+            setParam (p, mod (0, "src"), (float) srcLfo1);
+            setParam (p, mod (0, "tgt"), (float) modTargetChoiceFor (osc (0, "tilt")));
+            setParam (p, mod (0, "amt"), 0.5f);
+        };
+        cpu ("CPU spectral (4 notes x 3 osc x 8 unison, 255 harmonics)", [&] (LumenProcessor& p) { heavy (p, false); });
+        cpu ("CPU stretched (4 notes x 3 osc, 96-partial sine banks)", [&] (LumenProcessor& p) { heavy (p, true); });
     }
 
     std::cout << (failures == 0 ? "ALL PASSED\n" : "FAILURES\n");

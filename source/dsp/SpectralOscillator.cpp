@@ -1,0 +1,238 @@
+#include "SpectralOscillator.h"
+#include <algorithm>
+#include <cmath>
+
+namespace lumen
+{
+    using namespace spectral;
+
+    SpectralOscillator::SpectralOscillator()
+        : tableA ((size_t) tableSize + 1, 0.0f),
+          tableB ((size_t) tableSize + 1, 0.0f),
+          fftBuffer ((size_t) tableSize * 2, 0.0f)
+    {
+        prev = tableA.data();
+        cur  = tableB.data();
+    }
+
+    void SpectralOscillator::prepare (double sr) { sampleRate = sr; }
+
+    void SpectralOscillator::noteOn (juce::Random& rng, int unison)
+    {
+        for (auto& p : phase)
+            p = rng.nextDouble();
+        if (unison <= 1)
+            phase[0] = 0.0;
+
+        current.fill (0.0f);
+        settled = false;
+        lastMaxBin = -1;
+        for (auto& p : partials)
+            p = Partial {};
+        numActive = 0;
+        firstUpdate = true;
+        counter = 0;
+    }
+
+    void SpectralOscillator::update (const Params& p, const WavetableBank& bank, double f0)
+    {
+        const bool harmonic = std::abs (p.stretch) < 0.001f;
+        const int maxBin = juce::jmin (numBins - 1, (int) ((0.45 * sampleRate) / juce::jmax (1.0, f0 * 0.5)));
+
+        // Nothing to do if the spectrum is unchanged, blur has settled and (for a
+        // baked table) the band limit is the same; a sine bank also needs the same pitch.
+        if (! firstUpdate && settled && p == lastParams
+            && (harmonic ? maxBin == lastMaxBin : f0 == lastF0))
+        {
+            if (harmonic) xfade = 1.0f;
+            else for (int i = 0; i < numActive; ++i) partials[(size_t) active[(size_t) i]].step = 0.0f;
+            return;
+        }
+
+        const bool spectrumChanged = firstUpdate || ! (p == lastParams);
+        lastParams = p;
+        lastF0 = f0;
+        lastMaxBin = maxBin;
+
+        if (spectrumChanged)
+        {
+            gain = compute (p, bank, target);
+            blurFrequency (target, p.blur);
+        }
+        stretch = p.stretch;
+
+        // Time blur: partial amplitudes glide towards the target (0 = instant, 1 = ~2 s).
+        const float tau = p.blur * p.blur * 2.0f;
+        if (tau < 0.002f)
+        {
+            current = target;
+            settled = true;
+        }
+        else
+        {
+            const float alpha = 1.0f - std::exp (-(float) updateInterval / (tau * (float) sampleRate));
+            float maxDiff = 0.0f;
+            for (size_t j = 0; j < current.size(); ++j)
+            {
+                const float d = target[j] - current[j];
+                current[j] += d * alpha;
+                maxDiff = juce::jmax (maxDiff, std::abs (d));
+            }
+            settled = maxDiff < 1.0e-5f;
+        }
+
+        if (std::abs (stretch) < 0.001f)
+        {
+            bake (f0);
+            return;
+        }
+
+        // ---- Sine bank: choose the lowest audible partials ----------------------
+        const double nyquistGuard = 0.45 * sampleRate;
+        const float invInterval = 1.0f / (float) updateInterval;
+
+        for (int i = 0; i < numActive; ++i)   // fade out last set by default
+            partials[(size_t) active[(size_t) i]].step = -partials[(size_t) active[(size_t) i]].amp * invInterval;
+
+        std::array<int, maxBankPartials> next {};
+        int count = 0;
+        for (int j = 1; j < numBins && count < maxBankPartials; ++j)
+        {
+            const float a = current[(size_t) j] * gain;
+            if (a < 1.0e-5f)
+                continue;
+            const double f = f0 * binRatio (j, stretch);
+            if (f >= nyquistGuard)
+                break;
+
+            auto& part = partials[(size_t) j];
+            const double w = juce::MathConstants<double>::twoPi * f / sampleRate;
+            part.wr = std::cos (w);
+            part.wi = std::sin (w);
+            const double mag = std::sqrt (part.re * part.re + part.im * part.im);   // renormalise drift
+            if (mag > 0.0) { part.re /= mag; part.im /= mag; }
+            part.step = (a - part.amp) * invInterval;
+            next[(size_t) count++] = j;
+        }
+
+        // Keep fading partials that dropped out (until silent) alongside the new set.
+        for (int i = 0; i < numActive && count < maxBankPartials; ++i)
+        {
+            const int j = active[(size_t) i];
+            if (std::find (next.begin(), next.begin() + count, j) == next.begin() + count && partials[(size_t) j].amp > 1.0e-6f)
+                next[(size_t) count++] = j;
+        }
+        active = next;
+        numActive = count;
+    }
+
+    void SpectralOscillator::bake (double f0)
+    {
+        std::fill (fftBuffer.begin(), fftBuffer.end(), 0.0f);
+
+        const double binHz = f0 * 0.5;
+        const int maxBin = juce::jmin (numBins - 1, (int) ((0.45 * sampleRate) / juce::jmax (1.0, binHz)));
+        const float scale = -(float) tableSize * 0.5f * gain;   // inverse FFT includes 1/N
+        for (int j = 1; j <= maxBin; ++j)
+            fftBuffer[(size_t) (2 * j + 1)] = current[(size_t) j] * scale;   // sine phase
+
+        fft.performRealOnlyInverseTransform (fftBuffer.data());
+
+        std::swap (prev, cur);
+        std::copy (fftBuffer.begin(), fftBuffer.begin() + tableSize, cur);
+        cur[tableSize] = cur[0];
+
+        if (firstUpdate)
+            std::copy (cur, cur + tableSize + 1, prev);
+        xfade = firstUpdate ? 1.0f : 0.0f;
+    }
+
+    void SpectralOscillator::render (float* left, float* right, int numSamples,
+                                     const Params& params, const WavetableBank& bank,
+                                     double f0, float level, int unison, float detune, float pan)
+    {
+        int done = 0;
+        while (done < numSamples)
+        {
+            if (counter <= 0)
+            {
+                update (params, bank, f0);
+                firstUpdate = false;
+                counter = updateInterval;
+            }
+
+            const int n = juce::jmin (numSamples - done, counter);
+            if (std::abs (stretch) < 0.001f)
+                renderTables (left + done, right + done, n, f0, level, unison, detune, pan);
+            else
+                renderBank (left + done, right + done, n, level, pan);
+
+            counter -= n;
+            done += n;
+        }
+    }
+
+    void SpectralOscillator::renderTables (float* left, float* right, int n, double f0, float level,
+                                           int unison, float detune, float pan)
+    {
+        unison = juce::jlimit (1, maxUnison, unison);
+        constexpr float maxDetuneCents = 50.0f;
+        const float g = level / std::sqrt ((float) unison);
+        const float xfStep = 1.0f / (float) updateInterval;
+
+        for (int u = 0; u < unison; ++u)
+        {
+            const float spread = unison > 1 ? 2.0f * (float) u / (float) (unison - 1) - 1.0f : 0.0f;
+            const double inc = 0.5 * f0 * std::pow (2.0, (spread * detune * maxDetuneCents) / 1200.0) / sampleRate;
+            if (! (inc > 0.0 && inc < 0.25))
+                continue;
+
+            const float pp = juce::jlimit (-1.0f, 1.0f, pan + spread * (unison > 1 ? 0.7f : 0.0f));
+            const float angle = (pp + 1.0f) * juce::MathConstants<float>::pi * 0.25f;
+            const float gl = std::cos (angle) * g, gr = std::sin (angle) * g;
+
+            double ph = phase[(size_t) u];
+            float xf = xfade;
+            for (int i = 0; i < n; ++i)
+            {
+                const double idx = ph * tableSize;
+                const int i0 = (int) idx;
+                const float frac = (float) (idx - (double) i0);
+                const float a = prev[i0] + (prev[i0 + 1] - prev[i0]) * frac;
+                const float b = cur[i0] + (cur[i0 + 1] - cur[i0]) * frac;
+                const float s = a + (b - a) * xf;
+                left[i] += s * gl;
+                right[i] += s * gr;
+
+                xf = juce::jmin (1.0f, xf + xfStep);
+                ph += inc;
+                if (ph >= 1.0) ph -= 1.0;
+            }
+            phase[(size_t) u] = ph;
+        }
+        xfade = juce::jmin (1.0f, xfade + xfStep * (float) n);
+    }
+
+    void SpectralOscillator::renderBank (float* left, float* right, int n, float level, float pan)
+    {
+        const float angle = (juce::jlimit (-1.0f, 1.0f, pan) + 1.0f) * juce::MathConstants<float>::pi * 0.25f;
+        const float gl = std::cos (angle) * level, gr = std::sin (angle) * level;
+
+        for (int i = 0; i < n; ++i)
+        {
+            float s = 0.0f;
+            for (int k = 0; k < numActive; ++k)
+            {
+                auto& p = partials[(size_t) active[(size_t) k]];
+                const double re = p.re * p.wr - p.im * p.wi;
+                const double im = p.re * p.wi + p.im * p.wr;
+                p.re = re;
+                p.im = im;
+                p.amp = juce::jmax (0.0f, p.amp + p.step);
+                s += p.amp * (float) im;
+            }
+            left[i] += s * gl;
+            right[i] += s * gr;
+        }
+    }
+}

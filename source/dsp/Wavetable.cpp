@@ -67,6 +67,7 @@ namespace lumen
         : name (std::move (n)), numFrames (frames)
     {
         data.assign ((size_t) numMips * (size_t) numFrames * (size_t) (tableSize + 1), 0.0f);
+        harmonics.assign ((size_t) numFrames * (size_t) (storedHarmonics + 1), 0.0f);
 
         juce::dsp::FFT fft ((int) std::log2 (tableSize));
         std::vector<float> amps ((size_t) maxHarmonic + 1, 0.0f);
@@ -81,10 +82,10 @@ namespace lumen
 
             for (int mip = 0; mip < numMips; ++mip)
             {
-                const int harmonics = juce::jmin (maxHarmonic, 1 << (numMips - 1 - mip));
+                const int mipHarmonics = juce::jmin (maxHarmonic, 1 << (numMips - 1 - mip));
 
                 std::fill (buffer.begin(), buffer.end(), 0.0f);
-                for (int k = 1; k <= harmonics; ++k)
+                for (int k = 1; k <= mipHarmonics; ++k)
                 {
                     if (phase == Phase::Cosine)
                         buffer[(size_t) (2 * k)] = amps[(size_t) k];
@@ -102,6 +103,14 @@ namespace lumen
                     for (int i = 0; i < tableSize; ++i)
                         peak = juce::jmax (peak, std::abs (buffer[(size_t) i]));
                     normalise = peak > 1.0e-9f ? 1.0f / peak : 0.0f;
+
+                    // The inverse FFT scales by 1/N, so a bin value of -a gives a
+                    // sine of amplitude 2a/N: the rendered amplitude of harmonic k
+                    // is amps[k] * (2/N) * normalise.
+                    auto* h = harmonics.data() + (size_t) f * (size_t) (storedHarmonics + 1);
+                    const float binToAmplitude = 2.0f / (float) tableSize;
+                    for (int k = 1; k <= storedHarmonics; ++k)
+                        h[k] = amps[(size_t) k] * binToAmplitude * normalise;
                 }
 
                 auto* dest = data.data() + ((size_t) mip * (size_t) numFrames + (size_t) f) * (size_t) (tableSize + 1);

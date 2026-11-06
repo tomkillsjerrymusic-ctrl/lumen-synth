@@ -34,12 +34,21 @@ namespace lumen
             return data.data() + ((size_t) mip * (size_t) numFrames + (size_t) frame) * (size_t) (tableSize + 1);
         }
 
+        // Harmonic amplitudes of a frame (index k = 1..storedHarmonics), at the
+        // same loudness as the rendered frame. Used by the spectral engine.
+        static constexpr int storedHarmonics = 255;
+        const float* getHarmonics (int frame) const noexcept
+        {
+            return harmonics.data() + (size_t) frame * (size_t) (storedHarmonics + 1);
+        }
+
         static int mipForFrequency (double freq, double sampleRate) noexcept;
 
     private:
         juce::String name;
         int numFrames;
         std::vector<float> data;
+        std::vector<float> harmonics;
     };
 
     class WavetableBank

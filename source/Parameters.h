@@ -36,7 +36,8 @@ namespace lumen::param
     // range, so depth means the same thing on every knob (as drawn on the ring).
     namespace tgt
     {
-        enum OscField { OscPos, OscLevel, OscPan, OscDetune, OscFine, numOscFields };
+        enum OscField { OscPos, OscLevel, OscPan, OscDetune, OscFine,
+                        OscTilt, OscSpecCutoff, OscSpecRes, OscStretch, OscBlur, OscHarmMix, numOscFields };
         enum FltField { FltCutoff, FltRes, FltDrive, FltEnv, numFltFields };
 
         constexpr int osc (int i, OscField f)  { return i * numOscFields + f; }

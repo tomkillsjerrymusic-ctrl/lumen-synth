@@ -26,7 +26,9 @@ namespace lumen
             // Short on-panel labels; hosts and the value pop-up keep the full name.
             static const std::map<juce::String, juce::String> shortNames {
                 { "Resonance", "Res" }, { "Env Amount", "Env" }, { "Key Track", "Key" },
-                { "Bend Range", "Bend" }, { "Filter Routing", "Routing" }, { "Position", "Pos" }
+                { "Bend Range", "Bend" }, { "Filter Routing", "Routing" }, { "Position", "Pos" },
+                { "Spec Filter", "Filter" }, { "Spec Cutoff", "Cutoff" }, { "Spec Res", "Res" },
+                { "Harm Mix", "Mix" }, { "Harmonics", "Harm" }
             };
             if (auto it = shortNames.find (name); it != shortNames.end())
                 name = it->second;

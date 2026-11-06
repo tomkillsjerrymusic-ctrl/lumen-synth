@@ -8,6 +8,7 @@
 #include "ModDisplay.h"
 #include "Wavetable.h"
 #include "WavetableOscillator.h"
+#include "SpectralOscillator.h"
 
 namespace lumen
 {
@@ -15,7 +16,7 @@ namespace lumen
     struct VoiceParams
     {
         using P = std::atomic<float>*;
-        struct Osc  { P on, table, oct, semi, unison; };
+        struct Osc  { P on, table, oct, semi, unison, mode, spectral, harmonics, even, specFilter, harmonize; };
         struct Flt  { P on, type, key; };
         struct Env  { P attack, decay, sustain, release; };
         struct Lfo  { P shape; };
@@ -77,6 +78,7 @@ namespace lumen
         const int id;
 
         std::array<WavetableOscillator, param::numOscs> oscs;
+        std::array<SpectralOscillator, param::numOscs> spectralOscs;
         std::array<juce::dsp::StateVariableTPTFilter<float>, param::numFilters> svf;
         std::array<juce::dsp::LadderFilter<float>, param::numFilters> ladder;
         std::array<LfoState, param::numLfos> lfoState;

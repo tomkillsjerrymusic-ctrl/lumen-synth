@@ -45,6 +45,37 @@ namespace lumen
         refresh();
     }
 
+    float HeroDisplay::liveValue (const char* name, int field) const
+    {
+        auto* prm = state.getParameter (param::osc (osc, name));
+        float norm = prm->getValue();
+        if (field >= 0)
+            norm = juce::jlimit (0.0f, 1.0f, norm + display.offset (param::tgt::osc (osc, (param::tgt::OscField) field)));
+        return prm->convertFrom0to1 (norm);
+    }
+
+    spectral::Params HeroDisplay::currentSpectralParams() const
+    {
+        using namespace param::tgt;
+        auto raw = [this] (const char* n) { return state.getRawParameterValue (param::osc (osc, n))->load(); };
+
+        spectral::Params sp;
+        sp.mode         = (spectral::Mode) (int) raw ("mode");
+        sp.table        = (int) raw ("table");
+        sp.position     = liveValue ("pos", OscPos);
+        sp.harmonics    = raw ("harmonics");
+        sp.tilt         = liveValue ("tilt", OscTilt);
+        sp.even         = raw ("even");
+        sp.stretch      = liveValue ("stretch", OscStretch);
+        sp.blur         = liveValue ("blur", OscBlur);
+        sp.filter       = (spectral::FilterType) (int) raw ("specFilter");
+        sp.cutoff       = liveValue ("specCut", OscSpecCutoff);
+        sp.resonance    = liveValue ("specRes", OscSpecRes);
+        sp.harmonize    = (spectral::Harmonize) (int) raw ("harmonize");
+        sp.harmonizeMix = liveValue ("harmMix", OscHarmMix);
+        return sp;
+    }
+
     void HeroDisplay::refresh()
     {
         const float o = state.getRawParameterValue (param::osc (osc, "on"))->load();
@@ -52,9 +83,16 @@ namespace lumen
         const float p = state.getRawParameterValue (param::osc (osc, "pos"))->load();
         const float live = juce::jlimit (0.0f, 1.0f, p + display.offset (param::tgt::osc (osc, param::tgt::OscPos)));
 
-        if (o != on || t != table || p != basePos || std::abs (live - livePos) > 0.001f)
+        const auto sp = currentSpectralParams();
+        const bool specView = sp.mode == spectral::Mode::Additive
+                           || state.getRawParameterValue (param::osc (osc, "spectral"))->load() > 0.5f;
+
+        if (o != on || t != table || p != basePos || std::abs (live - livePos) > 0.001f
+            || specView != spectralView || ! (sp == lastSpectral))
         {
             on = o; table = t; basePos = p; livePos = live;
+            spectralView = specView;
+            lastSpectral = sp;
             repaint();
         }
     }
@@ -99,10 +137,15 @@ namespace lumen
                     juce::Justification::centredLeft);
         g.setColour (theme::textDim);
         g.setFont (juce::FontOptions (12.0f));
-        const int frame = juce::roundToInt (livePos * (float) (wt.getNumFrames() - 1)) + 1;
-        g.drawText (wt.getName() + "   frame " + juce::String (frame) + " / " + juce::String (wt.getNumFrames())
-                        + (active ? "" : "   (off)"),
-                    bounds.reduced (14.0f, 10.0f).removeFromTop (22.0f).withTrimmedLeft (64.0f), juce::Justification::centredLeft);
+        juce::String info;
+        if (spectralView && lastSpectral.mode == spectral::Mode::Additive)
+            info = "SPECTRAL  |  Additive, " + juce::String (juce::roundToInt (lastSpectral.harmonics)) + " harmonics";
+        else
+            info = juce::String (spectralView ? "SPECTRAL  |  " : "") + wt.getName() + "   frame "
+                 + juce::String (juce::roundToInt (livePos * (float) (wt.getNumFrames() - 1)) + 1) + " / " + juce::String (wt.getNumFrames());
+        if (! active)
+            info += "   (off)";
+        g.drawText (info, bounds.reduced (14.0f, 10.0f).removeFromTop (22.0f).withTrimmedLeft (64.0f), juce::Justification::centredLeft);
 
         // Tabs
         for (int i = 0; i < param::numOscs; ++i)
@@ -118,8 +161,79 @@ namespace lumen
             g.drawText (juce::String::charToString ((juce::juce_wchar) ('A' + i)), r, juce::Justification::centred);
         }
 
-        // Depth stack
         auto inner = bounds.reduced (20.0f, 16.0f).withTrimmedTop (30.0f);
+        if (spectralView)
+            paintSpectrum (g, inner, base, active);
+        else
+            paintWave (g, inner, base, active);
+    }
+
+    void HeroDisplay::paintSpectrum (juce::Graphics& g, juce::Rectangle<float> inner, juce::Colour base, bool active)
+    {
+        spectral::Bins amps;
+        const float gain = spectral::compute (lastSpectral, bank, amps);
+        spectral::blurFrequency (amps, lastSpectral.blur);
+
+        float maxA = 1.0e-9f;
+        for (auto a : amps)
+            maxA = juce::jmax (maxA, a * gain);
+
+        // x: log frequency from half a harmonic to 256 harmonics; y: -60..0 dB
+        auto area = inner.withTrimmedBottom (14.0f);
+        auto xFor = [area] (double ratio) { return area.getX() + (float) ((std::log2 (ratio) + 1.0) / 9.0) * area.getWidth(); };
+        auto yFor = [area] (float db) { return area.getBottom() - juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 60.0f) * area.getHeight(); };
+
+        // Grid
+        g.setFont (juce::FontOptions (10.0f));
+        for (int h = 1; h <= 256; h *= 2)
+        {
+            const float x = xFor ((double) h);
+            g.setColour (theme::panelEdge.withAlpha (0.6f));
+            g.drawVerticalLine ((int) x, area.getY(), area.getBottom());
+            g.setColour (theme::textDim);
+            g.drawText (juce::String (h), juce::Rectangle<float> (x - 15.0f, area.getBottom() + 1.0f, 30.0f, 12.0f), juce::Justification::centred);
+        }
+
+        // Partials
+        for (int j = 1; j < spectral::numBins; ++j)
+        {
+            const float a = amps[(size_t) j] * gain;
+            if (a <= maxA * 0.001f)
+                continue;
+            const double ratio = spectral::binRatio (j, lastSpectral.stretch);
+            if (ratio > 256.0)
+                break;
+            const float x = xFor (ratio);
+            const float db = 20.0f * std::log10 (a / maxA);
+            const float y = yFor (db);
+            const float strength = juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 60.0f);
+            g.setColour (base.withAlpha ((active ? 0.35f : 0.2f) + 0.65f * strength * (active ? 1.0f : 0.5f)));
+            g.fillRect (juce::Rectangle<float> (x - 1.0f, y, 2.0f, area.getBottom() - y));
+            g.fillEllipse (juce::Rectangle<float> (4.0f, 4.0f).withCentre ({ x, y }));
+        }
+
+        // Spectral filter curve
+        if (lastSpectral.filter != spectral::FilterType::Off)
+        {
+            juce::Path curve;
+            for (int i = 0; i <= 200; ++i)
+            {
+                const double ratio = std::exp2 (-1.0 + 9.0 * i / 200.0);
+                const float fg = juce::jmax (1.0e-4f, spectral::filterGain (lastSpectral.filter, lastSpectral.cutoff, lastSpectral.resonance, (float) ratio));
+                const float y = yFor (20.0f * std::log10 (fg));
+                if (i == 0) curve.startNewSubPath (xFor (ratio), y);
+                else        curve.lineTo (xFor (ratio), y);
+            }
+            g.setColour (theme::text.withAlpha (0.55f));
+            g.strokePath (curve, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        }
+    }
+
+    void HeroDisplay::paintWave (juce::Graphics& g, juce::Rectangle<float> inner, juce::Colour base, bool active)
+    {
+        const auto& wt = bank.get ((int) table);
+
+        // Depth stack
         auto areaForDepth = [inner] (float depth)
         {
             const float w = inner.getWidth() * 0.74f;

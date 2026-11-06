@@ -16,7 +16,9 @@ namespace lumen
 
         for (int i = 0; i < numOscs; ++i)
             osc[(size_t) i] = { get (param::osc (i, "on")), get (param::osc (i, "table")), get (param::osc (i, "oct")),
-                                get (param::osc (i, "semi")), get (param::osc (i, "unison")) };
+                                get (param::osc (i, "semi")), get (param::osc (i, "unison")), get (param::osc (i, "mode")),
+                                get (param::osc (i, "spectral")), get (param::osc (i, "harmonics")), get (param::osc (i, "even")),
+                                get (param::osc (i, "specFilter")), get (param::osc (i, "harmonize")) };
 
         for (int i = 0; i < numFilters; ++i)
             flt[(size_t) i] = { get (filter (i, "on")), get (filter (i, "type")), get (filter (i, "key")) };
@@ -63,6 +65,8 @@ namespace lumen
         }
         for (auto& o : oscs)
             o.prepare (sr);
+        for (auto& o : spectralOscs)
+            o.prepare (sr);
     }
 
     float Voice::modulated (int target) const noexcept
@@ -94,7 +98,10 @@ namespace lumen
         pitchWheelMoved (wheel);
 
         for (int i = 0; i < numOscs; ++i)
+        {
             oscs[(size_t) i].noteOn (rng, (int) p.osc[(size_t) i].unison->load());
+            spectralOscs[(size_t) i].noteOn (rng, (int) p.osc[(size_t) i].unison->load());
+        }
 
         for (int i = 0; i < numFilters; ++i)
         {
@@ -266,14 +273,43 @@ namespace lumen
             const float semis = o.oct->load() * 12.0f + o.semi->load()
                               + modulated (tgt::osc (i, tgt::OscFine)) * 0.01f + bendSemis;
 
-            oscs[(size_t) i].render (left, right, n,
-                                     bank.get ((int) o.table->load()),
-                                     baseHz * std::exp2 (semis / 12.0f),
-                                     modulated (tgt::osc (i, tgt::OscPos)),
-                                     modulated (tgt::osc (i, tgt::OscLevel)),
-                                     (int) o.unison->load(),
-                                     modulated (tgt::osc (i, tgt::OscDetune)),
-                                     modulated (tgt::osc (i, tgt::OscPan)));
+            const double freq = baseHz * std::exp2 (semis / 12.0f);
+            const auto mode = (spectral::Mode) (int) o.mode->load();
+
+            if (mode == spectral::Mode::Additive || o.spectral->load() > 0.5f)
+            {
+                spectral::Params sp;
+                sp.mode         = mode;
+                sp.table        = (int) o.table->load();
+                sp.position     = modulated (tgt::osc (i, tgt::OscPos));
+                sp.harmonics    = o.harmonics->load();
+                sp.tilt         = modulated (tgt::osc (i, tgt::OscTilt));
+                sp.even         = o.even->load();
+                sp.stretch      = modulated (tgt::osc (i, tgt::OscStretch));
+                sp.blur         = modulated (tgt::osc (i, tgt::OscBlur));
+                sp.filter       = (spectral::FilterType) (int) o.specFilter->load();
+                sp.cutoff       = modulated (tgt::osc (i, tgt::OscSpecCutoff));
+                sp.resonance    = modulated (tgt::osc (i, tgt::OscSpecRes));
+                sp.harmonize    = (spectral::Harmonize) (int) o.harmonize->load();
+                sp.harmonizeMix = modulated (tgt::osc (i, tgt::OscHarmMix));
+
+                spectralOscs[(size_t) i].render (left, right, n, sp, bank, freq,
+                                                 modulated (tgt::osc (i, tgt::OscLevel)),
+                                                 (int) o.unison->load(),
+                                                 modulated (tgt::osc (i, tgt::OscDetune)),
+                                                 modulated (tgt::osc (i, tgt::OscPan)));
+            }
+            else
+            {
+                oscs[(size_t) i].render (left, right, n,
+                                         bank.get ((int) o.table->load()),
+                                         freq,
+                                         modulated (tgt::osc (i, tgt::OscPos)),
+                                         modulated (tgt::osc (i, tgt::OscLevel)),
+                                         (int) o.unison->load(),
+                                         modulated (tgt::osc (i, tgt::OscDetune)),
+                                         modulated (tgt::osc (i, tgt::OscPan)));
+            }
         }
 
         // ---- Filters ----------------------------------------------------------

@@ -49,7 +49,7 @@ private:
     std::unique_ptr<lumen::MatrixView> matrixView;
 
     std::vector<std::unique_ptr<lumen::ParamSection>> sections;
-    std::vector<lumen::ParamSection*> oscRow, filterRow, modRow;
+    std::vector<lumen::ParamSection*> oscRow, filterRow, modRow, spectralStrips;
 
     juce::MidiKeyboardComponent keyboard;
 

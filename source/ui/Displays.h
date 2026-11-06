@@ -4,6 +4,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "dsp/Wavetable.h"
 #include "dsp/ModDisplay.h"
+#include "dsp/Spectral.h"
 
 namespace lumen
 {
@@ -24,12 +25,18 @@ namespace lumen
 
     private:
         juce::Rectangle<float> tabBounds (int i) const;
+        float liveValue (const char* name, int field) const;
+        spectral::Params currentSpectralParams() const;
+        void paintWave (juce::Graphics&, juce::Rectangle<float> inner, juce::Colour base, bool active);
+        void paintSpectrum (juce::Graphics&, juce::Rectangle<float> inner, juce::Colour base, bool active);
 
         juce::AudioProcessorValueTreeState& state;
         const WavetableBank& bank;
         const ModDisplay& display;
         int osc = 0;
         float on = -1, table = -1, basePos = -1, livePos = -1;
+        bool spectralView = false;
+        spectral::Params lastSpectral;
     };
 
     // ADSR curve for one envelope.

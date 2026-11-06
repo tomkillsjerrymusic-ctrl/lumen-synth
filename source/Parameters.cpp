@@ -1,5 +1,6 @@
 #include "Parameters.h"
 #include "dsp/Wavetable.h"
+#include "dsp/Spectral.h"
 
 namespace lumen::param
 {
@@ -12,8 +13,10 @@ namespace lumen::param
         static const std::vector<ModTarget> targets = []
         {
             std::vector<ModTarget> v;
-            const char* oscIds[]   = { "pos", "level", "pan", "detune", "fine" };
-            const char* oscNames[] = { "Position", "Level", "Pan", "Detune", "Fine" };
+            const char* oscIds[]   = { "pos", "level", "pan", "detune", "fine",
+                                       "tilt", "specCut", "specRes", "stretch", "blur", "harmMix" };
+            const char* oscNames[] = { "Position", "Level", "Pan", "Detune", "Fine",
+                                       "Tilt", "Spec Cutoff", "Spec Res", "Stretch", "Blur", "Harm Mix" };
             for (int i = 0; i < numOscs; ++i)
                 for (int f = 0; f < tgt::numOscFields; ++f)
                     v.push_back ({ osc (i, oscIds[f]), "Osc " + juce::String::charToString ((juce::juce_wchar) ('A' + i)) + " " + oscNames[f] });
@@ -78,6 +81,22 @@ namespace lumen::param
             g->addChild (std::make_unique<AudioParameterInt>    (pid (osc (i, "unison")), n + "Unison", 1, 8, 1));
             g->addChild (std::make_unique<AudioParameterFloat>  (pid (osc (i, "detune")), n + "Detune", NormalisableRange<float> (0.0f, 1.0f), 0.2f));
             g->addChild (std::make_unique<AudioParameterFloat>  (pid (osc (i, "pan")),    n + "Pan", NormalisableRange<float> (-1.0f, 1.0f), 0.0f));
+
+            // Spectral / additive (M3)
+            const NormalisableRange<float> unit (0.0f, 1.0f), bipolar (-1.0f, 1.0f);
+            g->addChild (std::make_unique<AudioParameterChoice> (pid (osc (i, "mode")),      n + "Mode", spectral::modeNames(), 0));
+            g->addChild (std::make_unique<AudioParameterBool>   (pid (osc (i, "spectral")),  n + "Spectral", false));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (osc (i, "harmonics")), n + "Harmonics",
+                                                                 NormalisableRange<float> (1.0f, (float) spectral::maxHarmonics, 1.0f, 0.4f), 64.0f));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (osc (i, "tilt")),      n + "Tilt", bipolar, 0.0f));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (osc (i, "even")),      n + "Even", unit, 1.0f));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (osc (i, "stretch")),   n + "Stretch", bipolar, 0.0f));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (osc (i, "blur")),      n + "Blur", unit, 0.0f));
+            g->addChild (std::make_unique<AudioParameterChoice> (pid (osc (i, "specFilter")), n + "Spec Filter", spectral::filterNames(), 0));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (osc (i, "specCut")),   n + "Spec Cutoff", unit, 0.5f));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (osc (i, "specRes")),   n + "Spec Res", unit, 0.3f));
+            g->addChild (std::make_unique<AudioParameterChoice> (pid (osc (i, "harmonize")), n + "Harmonize", spectral::harmonizeNames(), 0));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (osc (i, "harmMix")),   n + "Harm Mix", unit, 0.5f));
             layout.add (std::move (g));
         }
 

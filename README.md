@@ -3,18 +3,25 @@
 A hybrid wavetable + additive synthesizer plug-in (VST3, Windows first).
 Every oscillator can switch between a **Wave** view and a **Spectral** (partials) view.
 
-Status: **M2 modulation**: 3 wavetable oscillators (4 built-in morphing tables, up to 8-voice
-unison), 2 filters (SVF 12 dB + ladder 24 dB, serial/parallel), 3 envelopes, 2 LFOs, 16-voice
-polyphony, and a 16-slot mod matrix. See `research/` for the full design.
+Status: **M3 spectral engine**: 3 oscillators, each Wavetable or Additive, with a
+**Spectral** switch that turns any wavetable into partials; 2 filters, 3 envelopes, 2 LFOs,
+16-voice polyphony and a 16-slot mod matrix. See `research/` for the full design.
 
+- **Spectral tools** (per oscillator, panel under the hero display): additive harmonics / tilt /
+  even level, Spectral Filter (LP, HP, BP, Comb, Formant; tracks the note), **Stretch**
+  (inharmonic, bell-like partials), **Blur** (slow, smeared spectral motion), **Harmonize**
+  (octave and fifth layers).
 - **Drag-and-drop modulation:** drag a coloured source chip (LFO 1/2, FLT ENV, MOD ENV, VEL, MW)
   onto any knob. A ring in the source colour shows the depth; a dot shows the live value.
   **Alt+drag** a knob to change depth, **right-click** to list or remove its modulation.
-- **Hero display:** large live wavetable view of the selected oscillator (click an oscillator
-  panel or the A/B/C tabs), following the modulated position.
+- **Hero display:** 3D wavetable view, or a live partials view with the spectral filter curve.
 - **Mod Matrix tab:** all 16 slots with source, target and bipolar amount.
 
-![Lumen M2](research/lumen-m2-screenshot.png)
+How the spectral engine stays cheap: harmonic spectra are rebuilt every 128 samples (only when
+something changes) and baked into a band-limited wavetable with one inverse FFT, so unison still
+works. Stretched (inharmonic) spectra use a bank of up to 96 sine oscillators (no unison).
+
+![Lumen M3](research/lumen-m3-screenshot.png)
 
 ## Build (Windows)
 
@@ -48,7 +55,7 @@ Outputs:
 | M0 ✅ | Project skeleton, parameters, state save/load, placeholder voice |
 | M1 ✅ | Wavetable oscillators ×3, 2 filters, envelopes, LFOs |
 | M2 ✅ | Drag-and-drop modulation, mod rings on knobs, hero display, mod matrix |
-| M3 | Additive oscillator, Wave ⇄ Spectral toggle, spectral strip |
+| M3 ✅ | Additive oscillator, Wave ⇄ Spectral toggle, spectral strip |
 | M4 | Audio resynthesis |
 | M5 | FX rack, arpeggiator, Easy page, presets |
 | M6 | Beta: pluginval, CPU tuning, installer |

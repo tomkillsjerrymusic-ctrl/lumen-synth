@@ -40,6 +40,14 @@ LumenEditor::LumenEditor (LumenProcessor& p)
         auto& sec = addSection (std::make_unique<ParamSection> ("Osc " + letter, theme::forOsc (i), s, matrix, md, ids, 11, "Osc " + letter + " "));
         sec.onHeaderClicked = [this, i] { selectOsc (i); };
         oscRow.push_back (&sec);
+
+        // Spectral strip for this oscillator (shown under the hero when selected)
+        juce::StringArray spIds;
+        for (auto* n : { "mode", "spectral", "harmonics", "tilt", "even", "stretch", "blur",
+                         "specFilter", "specCut", "specRes", "harmonize", "harmMix" })
+            spIds.add (param::osc (i, n));
+        spectralStrips.push_back (&addSection (std::make_unique<ParamSection> ("Osc " + letter + "  Spectral", theme::forOsc (i),
+                                                                             s, matrix, md, spIds, 8, "Osc " + letter + " ")));
     }
 
     // ---- Filters + global -----------------------------------------------------
@@ -131,7 +139,10 @@ void LumenEditor::selectOsc (int index)
 {
     hero->setOsc (index);
     for (int i = 0; i < (int) oscRow.size(); ++i)
+    {
         oscRow[(size_t) i]->setSelected (i == index);
+        spectralStrips[(size_t) i]->setVisible (i == index);
+    }
 }
 
 void LumenEditor::showPage (bool showMatrix)
@@ -168,7 +179,7 @@ void LumenEditor::paint (juce::Graphics& g)
 
     g.setColour (theme::textDim);
     g.setFont (juce::FontOptions (12.0f));
-    g.drawText ("v" JucePlugin_VersionString "  |  M2 modulation", header, juce::Justification::centredRight);
+    g.drawText ("v" JucePlugin_VersionString "  |  M3 spectral engine", header, juce::Justification::centredRight);
 }
 
 void LumenEditor::resized()
@@ -191,14 +202,17 @@ void LumenEditor::resized()
     auto page = mainPage.getLocalBounds();
     const int gap = 8;
     const int total = page.getHeight() - 2 * gap;
-    auto top    = page.removeFromTop (total * 47 / 100); page.removeFromTop (gap);
-    auto middle = page.removeFromTop (total * 22 / 100); page.removeFromTop (gap);
+    auto top    = page.removeFromTop (total * 52 / 100); page.removeFromTop (gap);
+    auto middle = page.removeFromTop (total * 21 / 100); page.removeFromTop (gap);
     auto bottom = page;
 
     // Top: oscillator strips (left) + hero (right)
     auto oscArea = top.removeFromLeft (top.getWidth() * 60 / 100);
     top.removeFromLeft (gap);
-    hero->setBounds (top);
+    hero->setBounds (top.removeFromTop (top.getHeight() * 55 / 100));
+    top.removeFromTop (gap);
+    for (auto* strip : spectralStrips)
+        strip->setBounds (top);
 
     const int oscH = (oscArea.getHeight() - 2 * gap) / 3;
     for (auto* sec : oscRow)
