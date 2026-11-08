@@ -23,6 +23,7 @@ namespace lumen::param
     inline const juce::String masterGain    { "masterGain" };
     inline const juce::String filterRouting { "filterRouting" };
     inline const juce::String bendRange     { "bendRange" };
+    inline const juce::String pitch         { "pitch" };
 
     enum class FilterType { LP12, HP12, BP12, LP24, HP24 };
     enum class LfoShape   { Sine, Triangle, Saw, Square, SampleHold };
@@ -43,7 +44,8 @@ namespace lumen::param
         constexpr int osc (int i, OscField f)  { return i * numOscFields + f; }
         constexpr int flt (int i, FltField f)  { return numOscs * numOscFields + i * numFltFields + f; }
         constexpr int lfoRate (int i)          { return numOscs * numOscFields + numFilters * numFltFields + i; }
-        constexpr int count = numOscs * numOscFields + numFilters * numFltFields + numLfos;
+        constexpr int pitch = numOscs * numOscFields + numFilters * numFltFields + numLfos;   // global pitch
+        constexpr int count = pitch + 1;
     }
 
     struct ModTarget { juce::String paramId; juce::String name; };

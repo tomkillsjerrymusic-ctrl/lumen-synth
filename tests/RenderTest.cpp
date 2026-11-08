@@ -354,7 +354,62 @@ int main (int argc, char** argv)
             setParam (p, mod (0, "amt"), 0.5f);
         };
         cpu ("CPU spectral (4 notes x 3 osc x 8 unison, 255 harmonics)", [&] (LumenProcessor& p) { heavy (p, false); });
-        cpu ("CPU stretched (4 notes x 3 osc, 96-partial sine banks)", [&] (LumenProcessor& p) { heavy (p, true); });
+        cpu ("CPU stretched (4 notes x 3 osc x 8 unison, shared 96-partial banks)", [&] (LumenProcessor& p) { heavy (p, true); });
+
+        // g) Stretch now supports unison: wider stereo image than without.
+        auto sideRatio = [&] (int unison)
+        {
+            juce::AudioBuffer<float> out (2, (int) sr);
+            renderWith ([unison] (LumenProcessor& p)
+            {
+                setParam (p, osc (0, "mode"), 1.0f);
+                setParam (p, osc (0, "stretch"), 0.4f);
+                setParam (p, osc (0, "unison"), (float) unison);
+                setParam (p, osc (0, "detune"), 0.6f);
+            }, out);
+            double side = 0.0, mid = 0.0;
+            for (int i = 0; i < out.getNumSamples(); ++i)
+            {
+                const double l = out.getSample (0, i), r = out.getSample (1, i);
+                side += (l - r) * (l - r);
+                mid  += (l + r) * (l + r);
+            }
+            return std::sqrt (side / juce::jmax (1.0e-12, mid));
+        };
+        const double mono = sideRatio (1), wide = sideRatio (6);
+        std::cout << "Stretch side/mid: unison 1 = " << mono << ", unison 6 = " << wide << "\n";
+        check (wide > mono + 0.1, "stretch + unison: unison widens the sound");
+    }
+
+    // 6) Global pitch: +12 st doubles the frequency (zero crossings of a pure sine at A3 = 220 Hz).
+    {
+        using namespace lumen::param;
+        LumenProcessor proc;
+        setParam (proc, osc (0, "pos"), 0.0f);        // Basic Shapes frame 0 = sine
+        setParam (proc, filter (0, "on"), 0.0f);
+        setParam (proc, pitch, 12.0f);
+        proc.prepareToPlay (sr, block);
+
+        juce::AudioBuffer<float> buf (2, block);
+        int crossings = 0;
+        float last = 0.0f;
+        const int blocks = (int) sr / block;
+        for (int b = 0; b < blocks; ++b)
+        {
+            juce::MidiBuffer midi;
+            if (b == 0) midi.addEvent (juce::MidiMessage::noteOn (1, 57, 0.8f), 0);
+            proc.processBlock (buf, midi);
+            for (int i = 0; i < block; ++i)
+            {
+                const float s = buf.getSample (0, i);
+                if (b > 4 && ((s >= 0.0f) != (last >= 0.0f))) ++crossings;
+                last = s;
+            }
+        }
+        const double seconds = (double) (blocks - 5) * block / sr;
+        const double hz = crossings / 2.0 / seconds;
+        std::cout << "Pitch +12 on A3: measured " << hz << " Hz\n";
+        check (std::abs (hz - 440.0) < 5.0, "global pitch: +12 semitones = 440 Hz");
     }
 
     std::cout << (failures == 0 ? "ALL PASSED\n" : "FAILURES\n");

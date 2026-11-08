@@ -28,6 +28,9 @@ namespace lumen
 
         void refreshModulation();
 
+        // Greys out a control (and its label) that has no effect in the current mode.
+        void setParamEnabled (const juce::String& paramId, bool enabled);
+
         void paint (juce::Graphics&) override;
         void resized() override;
         void mouseUp (const juce::MouseEvent&) override;
@@ -41,6 +44,7 @@ namespace lumen
             std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> comboAttachment;
             std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>   buttonAttachment;
             ModKnob* knob = nullptr;
+            juce::String paramId;
             int span = 1;   // grid columns used (combo boxes take 2)
         };
 

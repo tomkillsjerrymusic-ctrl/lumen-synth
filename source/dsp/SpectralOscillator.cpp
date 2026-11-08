@@ -6,6 +6,12 @@ namespace lumen
 {
     using namespace spectral;
 
+    namespace
+    {
+        constexpr float maxDetuneCents = 50.0f;
+        double detuneRatio (float spread, float detune) { return std::pow (2.0, (spread * detune * maxDetuneCents) / 1200.0); }
+    }
+
     SpectralOscillator::SpectralOscillator()
         : tableA ((size_t) tableSize + 1, 0.0f),
           tableB ((size_t) tableSize + 1, 0.0f),
@@ -27,25 +33,30 @@ namespace lumen
         current.fill (0.0f);
         settled = false;
         lastMaxBin = -1;
-        for (auto& p : partials)
-            p = Partial {};
-        numActive = 0;
+        lastUnison = -1;
+        bankCount.fill (0);
         firstUpdate = true;
         counter = 0;
     }
 
-    void SpectralOscillator::update (const Params& p, const WavetableBank& bank, double f0)
+    void SpectralOscillator::update (const Params& p, const WavetableBank& wavetables, double f0, int unison, float detune)
     {
         const bool harmonic = std::abs (p.stretch) < 0.001f;
         const int maxBin = juce::jmin (numBins - 1, (int) ((0.45 * sampleRate) / juce::jmax (1.0, f0 * 0.5)));
 
         // Nothing to do if the spectrum is unchanged, blur has settled and (for a
-        // baked table) the band limit is the same; a sine bank also needs the same pitch.
+        // baked table) the band limit is the same; sine banks also need the same
+        // pitch and unison settings.
         if (! firstUpdate && settled && p == lastParams
-            && (harmonic ? maxBin == lastMaxBin : f0 == lastF0))
+            && (harmonic ? maxBin == lastMaxBin
+                         : (f0 == lastF0 && unison == lastUnison && detune == lastDetune)))
         {
-            if (harmonic) xfade = 1.0f;
-            else for (int i = 0; i < numActive; ++i) partials[(size_t) active[(size_t) i]].step = 0.0f;
+            if (harmonic)
+                xfade = 1.0f;
+            else
+                for (int u = 0; u < bankUnison; ++u)
+                    for (int k = 0; k < bankCount[(size_t) u]; ++k)
+                        banks[(size_t) u][(size_t) k].step = 0.0f;
             return;
         }
 
@@ -53,10 +64,12 @@ namespace lumen
         lastParams = p;
         lastF0 = f0;
         lastMaxBin = maxBin;
+        lastUnison = unison;
+        lastDetune = detune;
 
         if (spectrumChanged)
         {
-            gain = compute (p, bank, target);
+            gain = compute (p, wavetables, target);
             blurFrequency (target, p.blur);
         }
         stretch = p.stretch;
@@ -81,49 +94,91 @@ namespace lumen
             settled = maxDiff < 1.0e-5f;
         }
 
-        if (std::abs (stretch) < 0.001f)
-        {
+        if (harmonic)
             bake (f0);
-            return;
-        }
+        else
+            updateBank (f0, unison, detune);
+    }
 
-        // ---- Sine bank: choose the lowest audible partials ----------------------
+    void SpectralOscillator::updateBank (double f0, int unison, float detune)
+    {
+        unison = juce::jlimit (1, maxUnison, unison);
+        const int budget = juce::jmax (12, maxBankPartials / unison);
         const double nyquistGuard = 0.45 * sampleRate;
         const float invInterval = 1.0f / (float) updateInterval;
+        const float unisonGain = 1.0f / std::sqrt ((float) unison);
 
-        for (int i = 0; i < numActive; ++i)   // fade out last set by default
-            partials[(size_t) active[(size_t) i]].step = -partials[(size_t) active[(size_t) i]].amp * invInterval;
+        // The lowest audible partials, shared by all unison voices.
+        std::array<int, maxBankPartials> chosen {};
+        int numChosen = 0;
+        for (int j = 1; j < numBins && numChosen < budget; ++j)
+            if (current[(size_t) j] * gain >= 1.0e-5f)
+                chosen[(size_t) numChosen++] = j;
 
-        std::array<int, maxBankPartials> next {};
-        int count = 0;
-        for (int j = 1; j < numBins && count < maxBankPartials; ++j)
+        for (int u = 0; u < maxUnison; ++u)
         {
-            const float a = current[(size_t) j] * gain;
-            if (a < 1.0e-5f)
+            auto& oldBank = banks[(size_t) u];
+            const int oldCount = u < bankUnison ? bankCount[(size_t) u] : 0;
+
+            if (u >= unison)
+            {
+                bankCount[(size_t) u] = 0;
                 continue;
-            const double f = f0 * binRatio (j, stretch);
-            if (f >= nyquistGuard)
-                break;
+            }
 
-            auto& part = partials[(size_t) j];
-            const double w = juce::MathConstants<double>::twoPi * f / sampleRate;
-            part.wr = std::cos (w);
-            part.wi = std::sin (w);
-            const double mag = std::sqrt (part.re * part.re + part.im * part.im);   // renormalise drift
-            if (mag > 0.0) { part.re /= mag; part.im /= mag; }
-            part.step = (a - part.amp) * invInterval;
-            next[(size_t) count++] = j;
-        }
+            const double ratio = detuneRatio (unisonSpread (u, unison), detune);
+            Bank next;
+            int count = 0;
 
-        // Keep fading partials that dropped out (until silent) alongside the new set.
-        for (int i = 0; i < numActive && count < maxBankPartials; ++i)
-        {
-            const int j = active[(size_t) i];
-            if (std::find (next.begin(), next.begin() + count, j) == next.begin() + count && partials[(size_t) j].amp > 1.0e-6f)
-                next[(size_t) count++] = j;
+            auto findOld = [&] (int bin) -> const Partial*
+            {
+                for (int k = 0; k < oldCount; ++k)
+                    if (oldBank[(size_t) k].bin == bin)
+                        return &oldBank[(size_t) k];
+                return nullptr;
+            };
+
+            for (int s = 0; s < numChosen; ++s)
+            {
+                const int j = chosen[(size_t) s];
+                Partial part;
+                if (auto* old = findOld (j))
+                {
+                    part = *old;
+                    const double mag = std::sqrt (part.re * part.re + part.im * part.im);   // renormalise drift
+                    if (mag > 0.0) { part.re /= mag; part.im /= mag; }
+                }
+                else
+                {
+                    const double ph = (double) (j * (u + 1)) * 2.399963;   // decorrelate unison voices
+                    part = { j, std::cos (ph), std::sin (ph), 1.0, 0.0, 0.0f, 0.0f };
+                }
+
+                const double f = f0 * binRatio (j, stretch) * ratio;
+                const float a = f < nyquistGuard ? current[(size_t) j] * gain * unisonGain : 0.0f;
+                const double w = juce::MathConstants<double>::twoPi * juce::jmin (f, nyquistGuard) / sampleRate;
+                part.wr = std::cos (w);
+                part.wi = std::sin (w);
+                part.step = (a - part.amp) * invInterval;
+                next[(size_t) count++] = part;
+            }
+
+            // Fade out partials that dropped out of the set, if there is room.
+            for (int k = 0; k < oldCount && count < maxBankPartials; ++k)
+            {
+                const auto& old = oldBank[(size_t) k];
+                if (old.amp > 1.0e-6f && std::find (chosen.begin(), chosen.begin() + numChosen, old.bin) == chosen.begin() + numChosen)
+                {
+                    auto fading = old;
+                    fading.step = -fading.amp * invInterval;
+                    next[(size_t) count++] = fading;
+                }
+            }
+
+            oldBank = next;
+            bankCount[(size_t) u] = count;
         }
-        active = next;
-        numActive = count;
+        bankUnison = unison;
     }
 
     void SpectralOscillator::bake (double f0)
@@ -148,7 +203,7 @@ namespace lumen
     }
 
     void SpectralOscillator::render (float* left, float* right, int numSamples,
-                                     const Params& params, const WavetableBank& bank,
+                                     const Params& params, const WavetableBank& wavetables,
                                      double f0, float level, int unison, float detune, float pan)
     {
         int done = 0;
@@ -156,7 +211,7 @@ namespace lumen
         {
             if (counter <= 0)
             {
-                update (params, bank, f0);
+                update (params, wavetables, f0, unison, detune);
                 firstUpdate = false;
                 counter = updateInterval;
             }
@@ -176,14 +231,13 @@ namespace lumen
                                            int unison, float detune, float pan)
     {
         unison = juce::jlimit (1, maxUnison, unison);
-        constexpr float maxDetuneCents = 50.0f;
         const float g = level / std::sqrt ((float) unison);
         const float xfStep = 1.0f / (float) updateInterval;
 
         for (int u = 0; u < unison; ++u)
         {
-            const float spread = unison > 1 ? 2.0f * (float) u / (float) (unison - 1) - 1.0f : 0.0f;
-            const double inc = 0.5 * f0 * std::pow (2.0, (spread * detune * maxDetuneCents) / 1200.0) / sampleRate;
+            const float spread = unisonSpread (u, unison);
+            const double inc = 0.5 * f0 * detuneRatio (spread, detune) / sampleRate;
             if (! (inc > 0.0 && inc < 0.25))
                 continue;
 
@@ -215,24 +269,32 @@ namespace lumen
 
     void SpectralOscillator::renderBank (float* left, float* right, int n, float level, float pan)
     {
-        const float angle = (juce::jlimit (-1.0f, 1.0f, pan) + 1.0f) * juce::MathConstants<float>::pi * 0.25f;
-        const float gl = std::cos (angle) * level, gr = std::sin (angle) * level;
-
-        for (int i = 0; i < n; ++i)
+        for (int u = 0; u < bankUnison; ++u)
         {
-            float s = 0.0f;
-            for (int k = 0; k < numActive; ++k)
+            const float spread = unisonSpread (u, bankUnison);
+            const float pp = juce::jlimit (-1.0f, 1.0f, pan + spread * (bankUnison > 1 ? 0.7f : 0.0f));
+            const float angle = (pp + 1.0f) * juce::MathConstants<float>::pi * 0.25f;
+            const float gl = std::cos (angle) * level, gr = std::sin (angle) * level;
+
+            auto& bank = banks[(size_t) u];
+            const int count = bankCount[(size_t) u];
+
+            for (int i = 0; i < n; ++i)
             {
-                auto& p = partials[(size_t) active[(size_t) k]];
-                const double re = p.re * p.wr - p.im * p.wi;
-                const double im = p.re * p.wi + p.im * p.wr;
-                p.re = re;
-                p.im = im;
-                p.amp = juce::jmax (0.0f, p.amp + p.step);
-                s += p.amp * (float) im;
+                float s = 0.0f;
+                for (int k = 0; k < count; ++k)
+                {
+                    auto& p = bank[(size_t) k];
+                    const double re = p.re * p.wr - p.im * p.wi;
+                    const double im = p.re * p.wi + p.im * p.wr;
+                    p.re = re;
+                    p.im = im;
+                    p.amp = juce::jmax (0.0f, p.amp + p.step);
+                    s += p.amp * (float) im;
+                }
+                left[i] += s * gl;
+                right[i] += s * gr;
             }
-            left[i] += s * gl;
-            right[i] += s * gr;
         }
     }
 }

@@ -263,6 +263,7 @@ namespace lumen
         juce::FloatVectorOperations::clear (right, n);
 
         const double baseHz = juce::MidiMessage::getMidiNoteInHertz (note);
+        const float globalPitch = modulated (tgt::pitch);
 
         for (int i = 0; i < numOscs; ++i)
         {
@@ -271,7 +272,7 @@ namespace lumen
                 continue;
 
             const float semis = o.oct->load() * 12.0f + o.semi->load()
-                              + modulated (tgt::osc (i, tgt::OscFine)) * 0.01f + bendSemis;
+                              + modulated (tgt::osc (i, tgt::OscFine)) * 0.01f + bendSemis + globalPitch;
 
             const double freq = baseHz * std::exp2 (semis / 12.0f);
             const auto mode = (spectral::Mode) (int) o.mode->load();

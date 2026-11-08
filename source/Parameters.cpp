@@ -30,6 +30,8 @@ namespace lumen::param
             for (int i = 0; i < numLfos; ++i)
                 v.push_back ({ lfo (i, "rate"), "LFO " + juce::String (i + 1) + " Rate" });
 
+            v.push_back ({ pitch, "Pitch" });
+
             jassert ((int) v.size() == tgt::count);
             return v;
         }();
@@ -163,6 +165,8 @@ namespace lumen::param
         // ---- Global -----------------------------------------------------------
         auto g = std::make_unique<Group> ("global", "Global", "|");
         g->addChild (std::make_unique<AudioParameterChoice> (pid (filterRouting), "Filter Routing", StringArray { "Serial", "Parallel" }, 0));
+        g->addChild (std::make_unique<AudioParameterFloat>  (pid (pitch), "Pitch", NormalisableRange<float> (-24.0f, 24.0f), 0.0f,
+                                                             AudioParameterFloatAttributes().withLabel ("st")));
         g->addChild (std::make_unique<AudioParameterInt>    (pid (bendRange), "Bend Range", 0, 24, 2));
         g->addChild (std::make_unique<AudioParameterFloat>  (pid (masterGain), "Master",
                                                              NormalisableRange<float> (-60.0f, 6.0f, 0.1f), -6.0f,

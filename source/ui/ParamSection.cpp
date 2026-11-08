@@ -18,6 +18,7 @@ namespace lumen
                 continue;
 
             auto ctl = std::make_unique<Control>();
+            ctl->paramId = id;
 
             auto name = param->getName (64);
             if (name.startsWith (prefix))
@@ -105,6 +106,17 @@ namespace lumen
         for (auto& c : controls)
             if (c->knob != nullptr)
                 c->knob->refreshModulation();
+    }
+
+    void ParamSection::setParamEnabled (const juce::String& id, bool enabled)
+    {
+        for (auto& c : controls)
+            if (c->paramId == id && c->component->isEnabled() != enabled)
+            {
+                c->component->setEnabled (enabled);
+                c->component->setAlpha (enabled ? 1.0f : 0.35f);
+                c->label.setAlpha (enabled ? 1.0f : 0.35f);
+            }
     }
 
     void ParamSection::mouseUp (const juce::MouseEvent& e)

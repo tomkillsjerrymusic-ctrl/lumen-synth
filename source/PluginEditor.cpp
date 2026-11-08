@@ -61,7 +61,7 @@ LumenEditor::LumenEditor (LumenProcessor& p)
     }
     {
         auto& global = addSection (std::make_unique<ParamSection> ("Global", theme::global, s, matrix, md,
-            juce::StringArray { param::filterRouting, param::bendRange, param::masterGain }, 4, ""));
+            juce::StringArray { param::filterRouting, param::pitch, param::bendRange, param::masterGain }, 5, ""));
         addChip (global, param::srcModWheel, "MW");
         addChip (global, param::srcVelocity, "VEL");
         filterRow.push_back (&global);
@@ -155,6 +155,7 @@ void LumenEditor::timerCallback()
 {
     if (mainPage.isVisible())
     {
+        updateEnabledStates();
         for (auto& sec : sections)
             sec->refreshModulation();
         hero->refresh();
@@ -164,6 +165,28 @@ void LumenEditor::timerCallback()
     else
     {
         matrixView->refresh();
+    }
+}
+
+void LumenEditor::updateEnabledStates()
+{
+    auto& s = processor.apvts;
+    for (int i = 0; i < param::numOscs; ++i)
+    {
+        const int mode = (int) s.getRawParameterValue (param::osc (i, "mode"))->load();
+        const bool wavetable = mode == (int) spectral::Mode::Wavetable;
+        const bool additive  = mode == (int) spectral::Mode::Additive;
+        const bool spectralOn = ! wavetable || s.getRawParameterValue (param::osc (i, "spectral"))->load() > 0.5f;
+
+        oscRow[(size_t) i]->setParamEnabled (param::osc (i, "table"), wavetable);
+        oscRow[(size_t) i]->setParamEnabled (param::osc (i, "pos"), ! additive);
+
+        auto* strip = spectralStrips[(size_t) i];
+        strip->setParamEnabled (param::osc (i, "spectral"), wavetable);
+        for (auto* n : { "harmonics", "tilt", "even" })
+            strip->setParamEnabled (param::osc (i, n), additive);
+        for (auto* n : { "stretch", "blur", "specFilter", "specCut", "specRes", "harmonize", "harmMix" })
+            strip->setParamEnabled (param::osc (i, n), spectralOn);
     }
 }
 
@@ -235,6 +258,6 @@ void LumenEditor::resized()
         }
     };
 
-    layoutRow (middle, filterRow, { 8, 8, 4 });
+    layoutRow (middle, filterRow, { 8, 8, 5 });
     layoutRow (bottom, modRow,    { 4, 4, 4, 3, 3 });
 }

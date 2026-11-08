@@ -11,9 +11,9 @@ namespace lumen
     // blur and the filter are live), smoothed over time (Blur), then:
     //  - harmonic (no stretch): baked into a band-limited 1024-sample table at
     //    f0 / 2 with one inverse FFT and played with unison, crossfading from
-    //    the previous table: cheap, alias-free, supports unison.
-    //  - stretched (inharmonic): rendered with a bank of up to 96 sine
-    //    oscillators (unison is not applied in this mode).
+    //    the previous table: cheap, alias-free.
+    //  - stretched (inharmonic): rendered with sine oscillators. The budget of
+    //    96 partials is shared between the unison voices, so cost stays fixed.
     class SpectralOscillator
     {
     public:
@@ -31,10 +31,13 @@ namespace lumen
                      double f0, float level, int unison, float detune, float pan);
 
     private:
-        void update (const spectral::Params&, const WavetableBank&, double f0);
+        void update (const spectral::Params&, const WavetableBank&, double f0, int unison, float detune);
+        void updateBank (double f0, int unison, float detune);
         void bake (double f0);
         void renderTables (float* left, float* right, int n, double f0, float level, int unison, float detune, float pan);
         void renderBank (float* left, float* right, int n, float level, float pan);
+
+        static float unisonSpread (int u, int unison) { return unison > 1 ? 2.0f * (float) u / (float) (unison - 1) - 1.0f : 0.0f; }
 
         double sampleRate = 44100.0;
         spectral::Bins target {}, current {};
@@ -46,7 +49,8 @@ namespace lumen
         // Skip work when nothing changed (the common case for unmodulated patches).
         spectral::Params lastParams;
         double lastF0 = 0.0;
-        int lastMaxBin = -1;
+        int lastMaxBin = -1, lastUnison = -1;
+        float lastDetune = -1.0f;
         bool settled = false;
 
         // Baked tables (prev -> cur crossfade)
@@ -58,10 +62,11 @@ namespace lumen
         juce::dsp::FFT fft { 10 };   // 1024
         std::vector<float> fftBuffer;
 
-        // Sine bank for stretched spectra
-        struct Partial { double re = 0.0, im = -1.0, wr = 1.0, wi = 0.0; float amp = 0.0f, step = 0.0f; };
-        std::array<Partial, spectral::numBins> partials;
-        std::array<int, maxBankPartials> active {};
-        int numActive = 0;
+        // Sine banks for stretched spectra, one per unison voice
+        struct Partial { int bin = -1; double re = 0.0, im = -1.0, wr = 1.0, wi = 0.0; float amp = 0.0f, step = 0.0f; };
+        using Bank = std::array<Partial, maxBankPartials>;
+        std::array<Bank, maxUnison> banks;
+        std::array<int, maxUnison> bankCount {};
+        int bankUnison = 1;
     };
 }

@@ -8,6 +8,7 @@
 #include "ui/Displays.h"
 #include "ui/DragChip.h"
 #include "ui/MatrixView.h"
+#include "dsp/Spectral.h"
 
 // M2 editor (layout from research/03-synth-design.md):
 //   header with Main / Mod Matrix tabs
@@ -28,6 +29,7 @@ public:
 
 private:
     void timerCallback() override;
+    void updateEnabledStates();
     void showPage (bool matrix);
     void selectOsc (int index);
     lumen::ParamSection& addSection (std::unique_ptr<lumen::ParamSection>);
