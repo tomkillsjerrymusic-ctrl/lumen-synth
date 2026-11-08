@@ -47,21 +47,26 @@ namespace lumen
         // Nothing to do if the spectrum is unchanged, blur has settled and (for a
         // baked table) the band limit is the same; sine banks also need the same
         // pitch and unison settings.
-        if (! firstUpdate && settled && p == lastParams
+        const bool sameParams = ! firstUpdate && p.nearlyEquals (lastParams, paramTolerance);
+        interval = updateInterval;
+
+        if (sameParams && settled
             && (harmonic ? maxBin == lastMaxBin
-                         : (f0 == lastF0 && unison == lastUnison && detune == lastDetune)))
+                         : (std::abs (f0 - lastF0) < f0 * 1.0e-4 && unison == lastUnison && detune == lastDetune)))
         {
             if (harmonic)
                 xfade = 1.0f;
             else
                 for (int u = 0; u < bankUnison; ++u)
-                    for (int k = 0; k < bankCount[(size_t) u]; ++k)
-                        banks[(size_t) u][(size_t) k].step = 0.0f;
+                    lanes[(size_t) u].step.fill (0.0f);
             return;
         }
 
-        const bool spectrumChanged = firstUpdate || ! (p == lastParams);
-        lastParams = p;
+        const bool spectrumChanged = ! sameParams;
+        if (spectrumChanged)
+            lastParams = p;
+        else
+            interval = glideInterval;   // only the blur glide is moving: update less often
         lastF0 = f0;
         lastMaxBin = maxBin;
         lastUnison = unison;
@@ -83,15 +88,19 @@ namespace lumen
         }
         else
         {
-            const float alpha = 1.0f - std::exp (-(float) updateInterval / (tau * (float) sampleRate));
-            float maxDiff = 0.0f;
+            const float alpha = 1.0f - std::exp (-(float) interval / (tau * (float) sampleRate));
+            float maxDiff = 0.0f, maxTarget = 0.0f;
             for (size_t j = 0; j < current.size(); ++j)
             {
                 const float d = target[j] - current[j];
                 current[j] += d * alpha;
                 maxDiff = juce::jmax (maxDiff, std::abs (d));
+                maxTarget = juce::jmax (maxTarget, target[j]);
             }
-            settled = maxDiff < 1.0e-5f;
+            // Close enough (about -54 dB of the loudest partial): snap and stop updating.
+            settled = maxDiff <= 0.002f * maxTarget + 1.0e-7f;
+            if (settled)
+                current = target;
         }
 
         if (harmonic)
@@ -100,12 +109,42 @@ namespace lumen
             updateBank (f0, unison, detune);
     }
 
+    void SpectralOscillator::syncLanesToBanks()
+    {
+        for (int u = 0; u < bankUnison; ++u)
+            for (int k = 0; k < bankCount[(size_t) u]; ++k)
+            {
+                auto& p = banks[(size_t) u][(size_t) k];
+                const auto& l = lanes[(size_t) u];
+                p.re = l.re[(size_t) k];
+                p.im = l.im[(size_t) k];
+                p.amp = l.amp[(size_t) k];
+            }
+    }
+
+    void SpectralOscillator::syncBanksToLanes()
+    {
+        for (int u = 0; u < bankUnison; ++u)
+            for (int k = 0; k < bankCount[(size_t) u]; ++k)
+            {
+                const auto& p = banks[(size_t) u][(size_t) k];
+                auto& l = lanes[(size_t) u];
+                l.re[(size_t) k] = (float) p.re;
+                l.im[(size_t) k] = (float) p.im;
+                l.wr[(size_t) k] = (float) p.wr;
+                l.wi[(size_t) k] = (float) p.wi;
+                l.amp[(size_t) k] = p.amp;
+                l.step[(size_t) k] = p.step;
+            }
+    }
+
     void SpectralOscillator::updateBank (double f0, int unison, float detune)
     {
+        syncLanesToBanks();
         unison = juce::jlimit (1, maxUnison, unison);
         const int budget = juce::jmax (12, maxBankPartials / unison);
         const double nyquistGuard = 0.45 * sampleRate;
-        const float invInterval = 1.0f / (float) updateInterval;
+        const float invInterval = 1.0f / (float) interval;
         const float unisonGain = 1.0f / std::sqrt ((float) unison);
 
         // The lowest audible partials, shared by all unison voices.
@@ -179,6 +218,7 @@ namespace lumen
             bankCount[(size_t) u] = count;
         }
         bankUnison = unison;
+        syncBanksToLanes();
     }
 
     void SpectralOscillator::bake (double f0)
@@ -213,7 +253,7 @@ namespace lumen
             {
                 update (params, wavetables, f0, unison, detune);
                 firstUpdate = false;
-                counter = updateInterval;
+                counter = interval;
             }
 
             const int n = juce::jmin (numSamples - done, counter);
@@ -232,7 +272,7 @@ namespace lumen
     {
         unison = juce::jlimit (1, maxUnison, unison);
         const float g = level / std::sqrt ((float) unison);
-        const float xfStep = 1.0f / (float) updateInterval;
+        const float xfStep = 1.0f / (float) interval;
 
         for (int u = 0; u < unison; ++u)
         {
@@ -246,6 +286,24 @@ namespace lumen
             const float gl = std::cos (angle) * g, gr = std::sin (angle) * g;
 
             double ph = phase[(size_t) u];
+
+            if (xfade >= 1.0f)   // fast path: crossfade finished, read one table
+            {
+                for (int i = 0; i < n; ++i)
+                {
+                    const double idx = ph * tableSize;
+                    const int i0 = (int) idx;
+                    const float frac = (float) (idx - (double) i0);
+                    const float s = cur[i0] + (cur[i0 + 1] - cur[i0]) * frac;
+                    left[i] += s * gl;
+                    right[i] += s * gr;
+                    ph += inc;
+                    if (ph >= 1.0) ph -= 1.0;
+                }
+                phase[(size_t) u] = ph;
+                continue;
+            }
+
             float xf = xfade;
             for (int i = 0; i < n; ++i)
             {
@@ -276,21 +334,26 @@ namespace lumen
             const float angle = (pp + 1.0f) * juce::MathConstants<float>::pi * 0.25f;
             const float gl = std::cos (angle) * level, gr = std::sin (angle) * level;
 
-            auto& bank = banks[(size_t) u];
+            auto& l = lanes[(size_t) u];
             const int count = bankCount[(size_t) u];
+            float* re = l.re.data();
+            float* im = l.im.data();
+            float* amp = l.amp.data();
+            const float* wr = l.wr.data();
+            const float* wi = l.wi.data();
+            const float* step = l.step.data();
 
             for (int i = 0; i < n; ++i)
             {
                 float s = 0.0f;
-                for (int k = 0; k < count; ++k)
+                for (int k = 0; k < count; ++k)   // vectorised (see CMakeLists: /fp:fast for this file)
                 {
-                    auto& p = bank[(size_t) k];
-                    const double re = p.re * p.wr - p.im * p.wi;
-                    const double im = p.re * p.wi + p.im * p.wr;
-                    p.re = re;
-                    p.im = im;
-                    p.amp = juce::jmax (0.0f, p.amp + p.step);
-                    s += p.amp * (float) im;
+                    const float r = re[k] * wr[k] - im[k] * wi[k];
+                    const float m = re[k] * wi[k] + im[k] * wr[k];
+                    re[k] = r;
+                    im[k] = m;
+                    amp[k] = juce::jmax (0.0f, amp[k] + step[k]);
+                    s += amp[k] * m;
                 }
                 left[i] += s * gl;
                 right[i] += s * gr;

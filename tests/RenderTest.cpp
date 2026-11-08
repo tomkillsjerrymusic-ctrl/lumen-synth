@@ -574,6 +574,102 @@ int main (int argc, char** argv)
                "state: parameters, macro names and preset name survive save/load");
     }
 
+    // 13) Parameter freeze: saved projects identify parameters by ID and store
+    //     choices by index, so released IDs, ranges and choice orders must never
+    //     change. New parameters / appended choices are fine.
+    {
+        LumenProcessor proc;
+        auto describe = [] (juce::RangedAudioParameter* p)
+        {
+            juce::String line = p->getParameterID() + "|";
+            if (auto* c = dynamic_cast<juce::AudioParameterChoice*> (p))
+                line << "choice|" << c->choices.joinIntoString (";");
+            else if (dynamic_cast<juce::AudioParameterBool*> (p) != nullptr)
+                line << "bool|";
+            else if (auto* i = dynamic_cast<juce::AudioParameterInt*> (p))
+                line << "int|" << i->getRange().getStart() << ";" << i->getRange().getEnd();
+            else
+            {
+                const auto& r = p->getNormalisableRange();
+                line << "float|" << r.start << ";" << r.end << ";" << r.skew;
+            }
+            return line;
+        };
+
+        std::map<juce::String, juce::String> current;
+        for (auto* p : proc.getParameters())
+            if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (p))
+                current[rp->getParameterID()] = describe (rp);
+
+        const auto snapshotFile = juce::File (__FILE__).getSiblingFile ("parameters.snapshot");
+        if (! snapshotFile.existsAsFile())
+        {
+            juce::StringArray lines;
+            for (auto& [id, line] : current)
+                lines.add (line);
+            snapshotFile.replaceWithText (lines.joinIntoString ("\n") + "\n");
+            std::cout << "Parameter snapshot created with " << lines.size() << " parameters: " << snapshotFile.getFullPathName() << "\n";
+        }
+        else
+        {
+            juce::StringArray lines;
+            lines.addLines (snapshotFile.loadFileAsString());
+            lines.removeEmptyStrings();
+            int broken = 0;
+            for (const auto& line : lines)
+            {
+                const auto id = line.upToFirstOccurrenceOf ("|", false, false);
+                auto it = current.find (id);
+                if (it == current.end()) { std::cout << "    REMOVED: " << id << "\n"; ++broken; continue; }
+
+                const auto oldType = line.fromFirstOccurrenceOf ("|", false, false).upToFirstOccurrenceOf ("|", false, false);
+                const auto newType = it->second.fromFirstOccurrenceOf ("|", false, false).upToFirstOccurrenceOf ("|", false, false);
+                const auto oldSpec = line.fromLastOccurrenceOf ("|", false, false);
+                const auto newSpec = it->second.fromLastOccurrenceOf ("|", false, false);
+
+                const bool ok = oldType == newType
+                             && (oldType == "choice" ? newSpec.startsWith (oldSpec) : newSpec == oldSpec);
+                if (! ok) { std::cout << "    CHANGED: " << line << "  ->  " << it->second << "\n"; ++broken; }
+            }
+            const int added = (int) current.size() - (lines.size() - 0);
+            std::cout << "Parameter freeze: " << lines.size() << " frozen, " << juce::jmax (0, added) << " new\n";
+            check (broken == 0, "parameters: no frozen ID, range or choice order changed (saved projects stay compatible)");
+        }
+    }
+
+    // 12) Benchmark: realistic presets at full polyphony (16 notes held for 2 s, 48 kHz, 256-sample blocks)
+    {
+        const char* names[] = { "Super Saw Lead", "Blur Pad", "Formant Choir", "Glass Bells", "Reese Growl", "Frozen Air" };
+        for (auto* name : names)
+        {
+            LumenProcessor proc;
+            auto& pm = proc.getPresets();
+            for (int i = 0; i < pm.getNumFactoryPresets(); ++i)
+                if (pm.getFactoryName (i) == name)
+                    pm.loadFactory (i);
+            proc.prepareToPlay (sr, block);
+
+            juce::AudioBuffer<float> buf (2, block);
+            const int blocks = (int) (2.0 * sr) / block;
+            double ms = 0.0;
+            bool finite = true;
+            for (int b = 0; b < blocks; ++b)
+            {
+                juce::MidiBuffer midi;
+                if (b == 0)
+                    for (int n = 0; n < 16; ++n)
+                        midi.addEvent (juce::MidiMessage::noteOn (1, 40 + n * 2, 0.8f), 0);
+                const auto t0 = juce::Time::getMillisecondCounterHiRes();
+                proc.processBlock (buf, midi);
+                ms += juce::Time::getMillisecondCounterHiRes() - t0;
+                finite = finite && std::isfinite (buf.getSample (0, 0));
+            }
+            std::cout << "BENCH 16 voices, " << juce::String (name).paddedRight (' ', 15) << ": "
+                      << juce::String (100.0 * ms / 2000.0, 1) << "% of one core\n";
+            check (finite, juce::String ("bench ") + name + ": finite");
+        }
+    }
+
     // 11) Resynthesis
     {
         using namespace lumen::param;

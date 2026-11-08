@@ -17,7 +17,9 @@ namespace lumen
     class SpectralOscillator
     {
     public:
-        static constexpr int updateInterval = 128;
+        static constexpr int updateInterval = 128;      // when parameters move
+        static constexpr int glideInterval = 512;       // when only the blur glide moves
+        static constexpr float paramTolerance = 0.002f; // smaller changes are inaudible
         static constexpr int maxUnison = 8;
         static constexpr int maxBankPartials = 96;
 
@@ -44,6 +46,7 @@ namespace lumen
         float gain = 1.0f;
         bool firstUpdate = true;
         int counter = 0;
+        int interval = updateInterval;   // length of the current update period
         float stretch = 0.0f;
 
         // Skip work when nothing changed (the common case for unmodulated patches).
@@ -68,5 +71,12 @@ namespace lumen
         std::array<Bank, maxUnison> banks;
         std::array<int, maxUnison> bankCount {};
         int bankUnison = 1;
+
+        // Render copy of each bank as single-precision lanes (one array per
+        // field) so the inner loop vectorises. Synced at every update.
+        struct Lanes { alignas (32) std::array<float, maxBankPartials> re, im, wr, wi, amp, step; };
+        std::array<Lanes, maxUnison> lanes;
+        void syncLanesToBanks();
+        void syncBanksToLanes();
     };
 }

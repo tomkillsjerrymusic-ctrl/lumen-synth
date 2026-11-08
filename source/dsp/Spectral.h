@@ -40,6 +40,18 @@ namespace lumen::spectral
         const ResynthData* resynth = nullptr;   // Resynth mode: position = playhead (0..1)
 
         bool operator== (const Params&) const = default;
+
+        // True when no audible change: choices equal, continuous values within `tol`
+        // (normalised-ish units; harmonics compared as whole numbers).
+        bool nearlyEquals (const Params& o, float tol) const noexcept
+        {
+            auto close = [tol] (float a, float b) { return std::abs (a - b) <= tol; };
+            return mode == o.mode && table == o.table && filter == o.filter && harmonize == o.harmonize
+                && resynth == o.resynth && juce::roundToInt (harmonics) == juce::roundToInt (o.harmonics)
+                && close (position, o.position) && close (tilt, o.tilt) && close (even, o.even)
+                && close (stretch, o.stretch) && close (blur, o.blur) && close (cutoff, o.cutoff)
+                && close (resonance, o.resonance) && close (harmonizeMix, o.harmonizeMix);
+        }
     };
 
     using Bins = std::array<float, numBins>;

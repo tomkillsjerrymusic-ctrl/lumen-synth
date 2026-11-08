@@ -1,0 +1,199 @@
+arp_gate|float|0.05;1;1
+arp_mode|choice|Up;Down;Up/Down;Random;As Played
+arp_octaves|int|1;4
+arp_on|bool|
+arp_rate|choice|1/4;1/8;1/8 T;1/16;1/16 T;1/32
+bendRange|int|0;24
+env1_attack|float|0.001;10;0.3
+env1_decay|float|0.001;10;0.3
+env1_release|float|0.001;10;0.3
+env1_sustain|float|0;1;1
+env2_attack|float|0.001;10;0.3
+env2_decay|float|0.001;10;0.3
+env2_release|float|0.001;10;0.3
+env2_sustain|float|0;1;1
+env3_attack|float|0.001;10;0.3
+env3_decay|float|0.001;10;0.3
+env3_release|float|0.001;10;0.3
+env3_sustain|float|0;1;1
+filterRouting|choice|Serial;Parallel
+flt1_cutoff|float|20;20000;0.25
+flt1_drive|float|0;1;1
+flt1_env|float|-1;1;1
+flt1_key|float|0;1;1
+flt1_on|bool|
+flt1_res|float|0;1;1
+flt1_type|choice|LP 12;HP 12;BP 12;LP 24;HP 24
+flt2_cutoff|float|20;20000;0.25
+flt2_drive|float|0;1;1
+flt2_env|float|-1;1;1
+flt2_key|float|0;1;1
+flt2_on|bool|
+flt2_res|float|0;1;1
+flt2_type|choice|LP 12;HP 12;BP 12;LP 24;HP 24
+fxChorus_depth|float|0;1;1
+fxChorus_mix|float|0;1;1
+fxChorus_on|bool|
+fxChorus_rate|float|0.05;5;0.4
+fxComp_makeup|float|0;24;1
+fxComp_on|bool|
+fxComp_ratio|float|1;20;0.5
+fxComp_threshold|float|-40;0;1
+fxDelay_feedback|float|0;0.95;1
+fxDelay_mix|float|0;1;1
+fxDelay_on|bool|
+fxDelay_pingpong|bool|
+fxDelay_time|choice|1/32;1/16;1/16 D;1/8;1/8 D;1/4;1/4 D;1/2
+fxDist_drive|float|0;1;1
+fxDist_mix|float|0;1;1
+fxDist_on|bool|
+fxDist_type|choice|Soft;Hard;Fold
+fxEq_high|float|-12;12;1
+fxEq_low|float|-12;12;1
+fxEq_mid|float|-12;12;1
+fxEq_midFreq|float|200;8000;0.3
+fxEq_on|bool|
+fxPhaser_depth|float|0;1;1
+fxPhaser_feedback|float|-0.9;0.9;1
+fxPhaser_mix|float|0;1;1
+fxPhaser_on|bool|
+fxPhaser_rate|float|0.05;5;0.4
+fxReverb_damping|float|0;1;1
+fxReverb_mix|float|0;1;1
+fxReverb_on|bool|
+fxReverb_size|float|0;1;1
+fxReverb_width|float|0;1;1
+lfo1_rate|float|0.01;20;0.3
+lfo1_shape|choice|Sine;Triangle;Saw;Square;S&H
+lfo2_rate|float|0.01;20;0.3
+lfo2_shape|choice|Sine;Triangle;Saw;Square;S&H
+macro1|float|0;1;1
+macro2|float|0;1;1
+macro3|float|0;1;1
+macro4|float|0;1;1
+macro5|float|0;1;1
+macro6|float|0;1;1
+macro7|float|0;1;1
+macro8|float|0;1;1
+masterGain|float|-60;6;1
+mod10_amt|float|-1;1;1
+mod10_src|choice|None;LFO 1;LFO 2;Filter Env;Mod Env;Velocity;Mod Wheel;Macro 1;Macro 2;Macro 3;Macro 4;Macro 5;Macro 6;Macro 7;Macro 8
+mod10_tgt|choice|None;Osc A Position;Osc A Level;Osc A Pan;Osc A Detune;Osc A Fine;Osc A Tilt;Osc A Spec Cutoff;Osc A Spec Res;Osc A Stretch;Osc A Blur;Osc A Harm Mix;Osc B Position;Osc B Level;Osc B Pan;Osc B Detune;Osc B Fine;Osc B Tilt;Osc B Spec Cutoff;Osc B Spec Res;Osc B Stretch;Osc B Blur;Osc B Harm Mix;Osc C Position;Osc C Level;Osc C Pan;Osc C Detune;Osc C Fine;Osc C Tilt;Osc C Spec Cutoff;Osc C Spec Res;Osc C Stretch;Osc C Blur;Osc C Harm Mix;Filter 1 Cutoff;Filter 1 Resonance;Filter 1 Drive;Filter 1 Env Amount;Filter 2 Cutoff;Filter 2 Resonance;Filter 2 Drive;Filter 2 Env Amount;LFO 1 Rate;LFO 2 Rate;Pitch
+mod11_amt|float|-1;1;1
+mod11_src|choice|None;LFO 1;LFO 2;Filter Env;Mod Env;Velocity;Mod Wheel;Macro 1;Macro 2;Macro 3;Macro 4;Macro 5;Macro 6;Macro 7;Macro 8
+mod11_tgt|choice|None;Osc A Position;Osc A Level;Osc A Pan;Osc A Detune;Osc A Fine;Osc A Tilt;Osc A Spec Cutoff;Osc A Spec Res;Osc A Stretch;Osc A Blur;Osc A Harm Mix;Osc B Position;Osc B Level;Osc B Pan;Osc B Detune;Osc B Fine;Osc B Tilt;Osc B Spec Cutoff;Osc B Spec Res;Osc B Stretch;Osc B Blur;Osc B Harm Mix;Osc C Position;Osc C Level;Osc C Pan;Osc C Detune;Osc C Fine;Osc C Tilt;Osc C Spec Cutoff;Osc C Spec Res;Osc C Stretch;Osc C Blur;Osc C Harm Mix;Filter 1 Cutoff;Filter 1 Resonance;Filter 1 Drive;Filter 1 Env Amount;Filter 2 Cutoff;Filter 2 Resonance;Filter 2 Drive;Filter 2 Env Amount;LFO 1 Rate;LFO 2 Rate;Pitch
+mod12_amt|float|-1;1;1
+mod12_src|choice|None;LFO 1;LFO 2;Filter Env;Mod Env;Velocity;Mod Wheel;Macro 1;Macro 2;Macro 3;Macro 4;Macro 5;Macro 6;Macro 7;Macro 8
+mod12_tgt|choice|None;Osc A Position;Osc A Level;Osc A Pan;Osc A Detune;Osc A Fine;Osc A Tilt;Osc A Spec Cutoff;Osc A Spec Res;Osc A Stretch;Osc A Blur;Osc A Harm Mix;Osc B Position;Osc B Level;Osc B Pan;Osc B Detune;Osc B Fine;Osc B Tilt;Osc B Spec Cutoff;Osc B Spec Res;Osc B Stretch;Osc B Blur;Osc B Harm Mix;Osc C Position;Osc C Level;Osc C Pan;Osc C Detune;Osc C Fine;Osc C Tilt;Osc C Spec Cutoff;Osc C Spec Res;Osc C Stretch;Osc C Blur;Osc C Harm Mix;Filter 1 Cutoff;Filter 1 Resonance;Filter 1 Drive;Filter 1 Env Amount;Filter 2 Cutoff;Filter 2 Resonance;Filter 2 Drive;Filter 2 Env Amount;LFO 1 Rate;LFO 2 Rate;Pitch
+mod13_amt|float|-1;1;1
+mod13_src|choice|None;LFO 1;LFO 2;Filter Env;Mod Env;Velocity;Mod Wheel;Macro 1;Macro 2;Macro 3;Macro 4;Macro 5;Macro 6;Macro 7;Macro 8
+mod13_tgt|choice|None;Osc A Position;Osc A Level;Osc A Pan;Osc A Detune;Osc A Fine;Osc A Tilt;Osc A Spec Cutoff;Osc A Spec Res;Osc A Stretch;Osc A Blur;Osc A Harm Mix;Osc B Position;Osc B Level;Osc B Pan;Osc B Detune;Osc B Fine;Osc B Tilt;Osc B Spec Cutoff;Osc B Spec Res;Osc B Stretch;Osc B Blur;Osc B Harm Mix;Osc C Position;Osc C Level;Osc C Pan;Osc C Detune;Osc C Fine;Osc C Tilt;Osc C Spec Cutoff;Osc C Spec Res;Osc C Stretch;Osc C Blur;Osc C Harm Mix;Filter 1 Cutoff;Filter 1 Resonance;Filter 1 Drive;Filter 1 Env Amount;Filter 2 Cutoff;Filter 2 Resonance;Filter 2 Drive;Filter 2 Env Amount;LFO 1 Rate;LFO 2 Rate;Pitch
+mod14_amt|float|-1;1;1
+mod14_src|choice|None;LFO 1;LFO 2;Filter Env;Mod Env;Velocity;Mod Wheel;Macro 1;Macro 2;Macro 3;Macro 4;Macro 5;Macro 6;Macro 7;Macro 8
+mod14_tgt|choice|None;Osc A Position;Osc A Level;Osc A Pan;Osc A Detune;Osc A Fine;Osc A Tilt;Osc A Spec Cutoff;Osc A Spec Res;Osc A Stretch;Osc A Blur;Osc A Harm Mix;Osc B Position;Osc B Level;Osc B Pan;Osc B Detune;Osc B Fine;Osc B Tilt;Osc B Spec Cutoff;Osc B Spec Res;Osc B Stretch;Osc B Blur;Osc B Harm Mix;Osc C Position;Osc C Level;Osc C Pan;Osc C Detune;Osc C Fine;Osc C Tilt;Osc C Spec Cutoff;Osc C Spec Res;Osc C Stretch;Osc C Blur;Osc C Harm Mix;Filter 1 Cutoff;Filter 1 Resonance;Filter 1 Drive;Filter 1 Env Amount;Filter 2 Cutoff;Filter 2 Resonance;Filter 2 Drive;Filter 2 Env Amount;LFO 1 Rate;LFO 2 Rate;Pitch
+mod15_amt|float|-1;1;1
+mod15_src|choice|None;LFO 1;LFO 2;Filter Env;Mod Env;Velocity;Mod Wheel;Macro 1;Macro 2;Macro 3;Macro 4;Macro 5;Macro 6;Macro 7;Macro 8
+mod15_tgt|choice|None;Osc A Position;Osc A Level;Osc A Pan;Osc A Detune;Osc A Fine;Osc A Tilt;Osc A Spec Cutoff;Osc A Spec Res;Osc A Stretch;Osc A Blur;Osc A Harm Mix;Osc B Position;Osc B Level;Osc B Pan;Osc B Detune;Osc B Fine;Osc B Tilt;Osc B Spec Cutoff;Osc B Spec Res;Osc B Stretch;Osc B Blur;Osc B Harm Mix;Osc C Position;Osc C Level;Osc C Pan;Osc C Detune;Osc C Fine;Osc C Tilt;Osc C Spec Cutoff;Osc C Spec Res;Osc C Stretch;Osc C Blur;Osc C Harm Mix;Filter 1 Cutoff;Filter 1 Resonance;Filter 1 Drive;Filter 1 Env Amount;Filter 2 Cutoff;Filter 2 Resonance;Filter 2 Drive;Filter 2 Env Amount;LFO 1 Rate;LFO 2 Rate;Pitch
+mod16_amt|float|-1;1;1
+mod16_src|choice|None;LFO 1;LFO 2;Filter Env;Mod Env;Velocity;Mod Wheel;Macro 1;Macro 2;Macro 3;Macro 4;Macro 5;Macro 6;Macro 7;Macro 8
+mod16_tgt|choice|None;Osc A Position;Osc A Level;Osc A Pan;Osc A Detune;Osc A Fine;Osc A Tilt;Osc A Spec Cutoff;Osc A Spec Res;Osc A Stretch;Osc A Blur;Osc A Harm Mix;Osc B Position;Osc B Level;Osc B Pan;Osc B Detune;Osc B Fine;Osc B Tilt;Osc B Spec Cutoff;Osc B Spec Res;Osc B Stretch;Osc B Blur;Osc B Harm Mix;Osc C Position;Osc C Level;Osc C Pan;Osc C Detune;Osc C Fine;Osc C Tilt;Osc C Spec Cutoff;Osc C Spec Res;Osc C Stretch;Osc C Blur;Osc C Harm Mix;Filter 1 Cutoff;Filter 1 Resonance;Filter 1 Drive;Filter 1 Env Amount;Filter 2 Cutoff;Filter 2 Resonance;Filter 2 Drive;Filter 2 Env Amount;LFO 1 Rate;LFO 2 Rate;Pitch
+mod1_amt|float|-1;1;1
+mod1_src|choice|None;LFO 1;LFO 2;Filter Env;Mod Env;Velocity;Mod Wheel;Macro 1;Macro 2;Macro 3;Macro 4;Macro 5;Macro 6;Macro 7;Macro 8
+mod1_tgt|choice|None;Osc A Position;Osc A Level;Osc A Pan;Osc A Detune;Osc A Fine;Osc A Tilt;Osc A Spec Cutoff;Osc A Spec Res;Osc A Stretch;Osc A Blur;Osc A Harm Mix;Osc B Position;Osc B Level;Osc B Pan;Osc B Detune;Osc B Fine;Osc B Tilt;Osc B Spec Cutoff;Osc B Spec Res;Osc B Stretch;Osc B Blur;Osc B Harm Mix;Osc C Position;Osc C Level;Osc C Pan;Osc C Detune;Osc C Fine;Osc C Tilt;Osc C Spec Cutoff;Osc C Spec Res;Osc C Stretch;Osc C Blur;Osc C Harm Mix;Filter 1 Cutoff;Filter 1 Resonance;Filter 1 Drive;Filter 1 Env Amount;Filter 2 Cutoff;Filter 2 Resonance;Filter 2 Drive;Filter 2 Env Amount;LFO 1 Rate;LFO 2 Rate;Pitch
+mod2_amt|float|-1;1;1
+mod2_src|choice|None;LFO 1;LFO 2;Filter Env;Mod Env;Velocity;Mod Wheel;Macro 1;Macro 2;Macro 3;Macro 4;Macro 5;Macro 6;Macro 7;Macro 8
+mod2_tgt|choice|None;Osc A Position;Osc A Level;Osc A Pan;Osc A Detune;Osc A Fine;Osc A Tilt;Osc A Spec Cutoff;Osc A Spec Res;Osc A Stretch;Osc A Blur;Osc A Harm Mix;Osc B Position;Osc B Level;Osc B Pan;Osc B Detune;Osc B Fine;Osc B Tilt;Osc B Spec Cutoff;Osc B Spec Res;Osc B Stretch;Osc B Blur;Osc B Harm Mix;Osc C Position;Osc C Level;Osc C Pan;Osc C Detune;Osc C Fine;Osc C Tilt;Osc C Spec Cutoff;Osc C Spec Res;Osc C Stretch;Osc C Blur;Osc C Harm Mix;Filter 1 Cutoff;Filter 1 Resonance;Filter 1 Drive;Filter 1 Env Amount;Filter 2 Cutoff;Filter 2 Resonance;Filter 2 Drive;Filter 2 Env Amount;LFO 1 Rate;LFO 2 Rate;Pitch
+mod3_amt|float|-1;1;1
+mod3_src|choice|None;LFO 1;LFO 2;Filter Env;Mod Env;Velocity;Mod Wheel;Macro 1;Macro 2;Macro 3;Macro 4;Macro 5;Macro 6;Macro 7;Macro 8
+mod3_tgt|choice|None;Osc A Position;Osc A Level;Osc A Pan;Osc A Detune;Osc A Fine;Osc A Tilt;Osc A Spec Cutoff;Osc A Spec Res;Osc A Stretch;Osc A Blur;Osc A Harm Mix;Osc B Position;Osc B Level;Osc B Pan;Osc B Detune;Osc B Fine;Osc B Tilt;Osc B Spec Cutoff;Osc B Spec Res;Osc B Stretch;Osc B Blur;Osc B Harm Mix;Osc C Position;Osc C Level;Osc C Pan;Osc C Detune;Osc C Fine;Osc C Tilt;Osc C Spec Cutoff;Osc C Spec Res;Osc C Stretch;Osc C Blur;Osc C Harm Mix;Filter 1 Cutoff;Filter 1 Resonance;Filter 1 Drive;Filter 1 Env Amount;Filter 2 Cutoff;Filter 2 Resonance;Filter 2 Drive;Filter 2 Env Amount;LFO 1 Rate;LFO 2 Rate;Pitch
+mod4_amt|float|-1;1;1
+mod4_src|choice|None;LFO 1;LFO 2;Filter Env;Mod Env;Velocity;Mod Wheel;Macro 1;Macro 2;Macro 3;Macro 4;Macro 5;Macro 6;Macro 7;Macro 8
+mod4_tgt|choice|None;Osc A Position;Osc A Level;Osc A Pan;Osc A Detune;Osc A Fine;Osc A Tilt;Osc A Spec Cutoff;Osc A Spec Res;Osc A Stretch;Osc A Blur;Osc A Harm Mix;Osc B Position;Osc B Level;Osc B Pan;Osc B Detune;Osc B Fine;Osc B Tilt;Osc B Spec Cutoff;Osc B Spec Res;Osc B Stretch;Osc B Blur;Osc B Harm Mix;Osc C Position;Osc C Level;Osc C Pan;Osc C Detune;Osc C Fine;Osc C Tilt;Osc C Spec Cutoff;Osc C Spec Res;Osc C Stretch;Osc C Blur;Osc C Harm Mix;Filter 1 Cutoff;Filter 1 Resonance;Filter 1 Drive;Filter 1 Env Amount;Filter 2 Cutoff;Filter 2 Resonance;Filter 2 Drive;Filter 2 Env Amount;LFO 1 Rate;LFO 2 Rate;Pitch
+mod5_amt|float|-1;1;1
+mod5_src|choice|None;LFO 1;LFO 2;Filter Env;Mod Env;Velocity;Mod Wheel;Macro 1;Macro 2;Macro 3;Macro 4;Macro 5;Macro 6;Macro 7;Macro 8
+mod5_tgt|choice|None;Osc A Position;Osc A Level;Osc A Pan;Osc A Detune;Osc A Fine;Osc A Tilt;Osc A Spec Cutoff;Osc A Spec Res;Osc A Stretch;Osc A Blur;Osc A Harm Mix;Osc B Position;Osc B Level;Osc B Pan;Osc B Detune;Osc B Fine;Osc B Tilt;Osc B Spec Cutoff;Osc B Spec Res;Osc B Stretch;Osc B Blur;Osc B Harm Mix;Osc C Position;Osc C Level;Osc C Pan;Osc C Detune;Osc C Fine;Osc C Tilt;Osc C Spec Cutoff;Osc C Spec Res;Osc C Stretch;Osc C Blur;Osc C Harm Mix;Filter 1 Cutoff;Filter 1 Resonance;Filter 1 Drive;Filter 1 Env Amount;Filter 2 Cutoff;Filter 2 Resonance;Filter 2 Drive;Filter 2 Env Amount;LFO 1 Rate;LFO 2 Rate;Pitch
+mod6_amt|float|-1;1;1
+mod6_src|choice|None;LFO 1;LFO 2;Filter Env;Mod Env;Velocity;Mod Wheel;Macro 1;Macro 2;Macro 3;Macro 4;Macro 5;Macro 6;Macro 7;Macro 8
+mod6_tgt|choice|None;Osc A Position;Osc A Level;Osc A Pan;Osc A Detune;Osc A Fine;Osc A Tilt;Osc A Spec Cutoff;Osc A Spec Res;Osc A Stretch;Osc A Blur;Osc A Harm Mix;Osc B Position;Osc B Level;Osc B Pan;Osc B Detune;Osc B Fine;Osc B Tilt;Osc B Spec Cutoff;Osc B Spec Res;Osc B Stretch;Osc B Blur;Osc B Harm Mix;Osc C Position;Osc C Level;Osc C Pan;Osc C Detune;Osc C Fine;Osc C Tilt;Osc C Spec Cutoff;Osc C Spec Res;Osc C Stretch;Osc C Blur;Osc C Harm Mix;Filter 1 Cutoff;Filter 1 Resonance;Filter 1 Drive;Filter 1 Env Amount;Filter 2 Cutoff;Filter 2 Resonance;Filter 2 Drive;Filter 2 Env Amount;LFO 1 Rate;LFO 2 Rate;Pitch
+mod7_amt|float|-1;1;1
+mod7_src|choice|None;LFO 1;LFO 2;Filter Env;Mod Env;Velocity;Mod Wheel;Macro 1;Macro 2;Macro 3;Macro 4;Macro 5;Macro 6;Macro 7;Macro 8
+mod7_tgt|choice|None;Osc A Position;Osc A Level;Osc A Pan;Osc A Detune;Osc A Fine;Osc A Tilt;Osc A Spec Cutoff;Osc A Spec Res;Osc A Stretch;Osc A Blur;Osc A Harm Mix;Osc B Position;Osc B Level;Osc B Pan;Osc B Detune;Osc B Fine;Osc B Tilt;Osc B Spec Cutoff;Osc B Spec Res;Osc B Stretch;Osc B Blur;Osc B Harm Mix;Osc C Position;Osc C Level;Osc C Pan;Osc C Detune;Osc C Fine;Osc C Tilt;Osc C Spec Cutoff;Osc C Spec Res;Osc C Stretch;Osc C Blur;Osc C Harm Mix;Filter 1 Cutoff;Filter 1 Resonance;Filter 1 Drive;Filter 1 Env Amount;Filter 2 Cutoff;Filter 2 Resonance;Filter 2 Drive;Filter 2 Env Amount;LFO 1 Rate;LFO 2 Rate;Pitch
+mod8_amt|float|-1;1;1
+mod8_src|choice|None;LFO 1;LFO 2;Filter Env;Mod Env;Velocity;Mod Wheel;Macro 1;Macro 2;Macro 3;Macro 4;Macro 5;Macro 6;Macro 7;Macro 8
+mod8_tgt|choice|None;Osc A Position;Osc A Level;Osc A Pan;Osc A Detune;Osc A Fine;Osc A Tilt;Osc A Spec Cutoff;Osc A Spec Res;Osc A Stretch;Osc A Blur;Osc A Harm Mix;Osc B Position;Osc B Level;Osc B Pan;Osc B Detune;Osc B Fine;Osc B Tilt;Osc B Spec Cutoff;Osc B Spec Res;Osc B Stretch;Osc B Blur;Osc B Harm Mix;Osc C Position;Osc C Level;Osc C Pan;Osc C Detune;Osc C Fine;Osc C Tilt;Osc C Spec Cutoff;Osc C Spec Res;Osc C Stretch;Osc C Blur;Osc C Harm Mix;Filter 1 Cutoff;Filter 1 Resonance;Filter 1 Drive;Filter 1 Env Amount;Filter 2 Cutoff;Filter 2 Resonance;Filter 2 Drive;Filter 2 Env Amount;LFO 1 Rate;LFO 2 Rate;Pitch
+mod9_amt|float|-1;1;1
+mod9_src|choice|None;LFO 1;LFO 2;Filter Env;Mod Env;Velocity;Mod Wheel;Macro 1;Macro 2;Macro 3;Macro 4;Macro 5;Macro 6;Macro 7;Macro 8
+mod9_tgt|choice|None;Osc A Position;Osc A Level;Osc A Pan;Osc A Detune;Osc A Fine;Osc A Tilt;Osc A Spec Cutoff;Osc A Spec Res;Osc A Stretch;Osc A Blur;Osc A Harm Mix;Osc B Position;Osc B Level;Osc B Pan;Osc B Detune;Osc B Fine;Osc B Tilt;Osc B Spec Cutoff;Osc B Spec Res;Osc B Stretch;Osc B Blur;Osc B Harm Mix;Osc C Position;Osc C Level;Osc C Pan;Osc C Detune;Osc C Fine;Osc C Tilt;Osc C Spec Cutoff;Osc C Spec Res;Osc C Stretch;Osc C Blur;Osc C Harm Mix;Filter 1 Cutoff;Filter 1 Resonance;Filter 1 Drive;Filter 1 Env Amount;Filter 2 Cutoff;Filter 2 Resonance;Filter 2 Drive;Filter 2 Env Amount;LFO 1 Rate;LFO 2 Rate;Pitch
+oscA_blur|float|0;1;1
+oscA_detune|float|0;1;1
+oscA_even|float|0;1;1
+oscA_fine|float|-100;100;1
+oscA_harmMix|float|0;1;1
+oscA_harmonics|float|1;255;0.4
+oscA_harmonize|choice|Off;+Octave;+Fifth;-Octave;+Twelfth;Power Chord
+oscA_level|float|0;1;1
+oscA_mode|choice|Wavetable;Additive;Resynth
+oscA_oct|int|-3;3
+oscA_on|bool|
+oscA_pan|float|-1;1;1
+oscA_playback|choice|Once;Loop
+oscA_pos|float|0;1;1
+oscA_semi|int|-12;12
+oscA_specCut|float|0;1;1
+oscA_specFilter|choice|Off;Lowpass;Highpass;Bandpass;Comb;Formant
+oscA_specRes|float|0;1;1
+oscA_spectral|bool|
+oscA_speed|float|0;4;0.5
+oscA_stretch|float|-1;1;1
+oscA_table|choice|Basic Shapes;Pulse Width;Formant Sweep;Harmonic Build
+oscA_tilt|float|-1;1;1
+oscA_unison|int|1;8
+oscB_blur|float|0;1;1
+oscB_detune|float|0;1;1
+oscB_even|float|0;1;1
+oscB_fine|float|-100;100;1
+oscB_harmMix|float|0;1;1
+oscB_harmonics|float|1;255;0.4
+oscB_harmonize|choice|Off;+Octave;+Fifth;-Octave;+Twelfth;Power Chord
+oscB_level|float|0;1;1
+oscB_mode|choice|Wavetable;Additive;Resynth
+oscB_oct|int|-3;3
+oscB_on|bool|
+oscB_pan|float|-1;1;1
+oscB_playback|choice|Once;Loop
+oscB_pos|float|0;1;1
+oscB_semi|int|-12;12
+oscB_specCut|float|0;1;1
+oscB_specFilter|choice|Off;Lowpass;Highpass;Bandpass;Comb;Formant
+oscB_specRes|float|0;1;1
+oscB_spectral|bool|
+oscB_speed|float|0;4;0.5
+oscB_stretch|float|-1;1;1
+oscB_table|choice|Basic Shapes;Pulse Width;Formant Sweep;Harmonic Build
+oscB_tilt|float|-1;1;1
+oscB_unison|int|1;8
+oscC_blur|float|0;1;1
+oscC_detune|float|0;1;1
+oscC_even|float|0;1;1
+oscC_fine|float|-100;100;1
+oscC_harmMix|float|0;1;1
+oscC_harmonics|float|1;255;0.4
+oscC_harmonize|choice|Off;+Octave;+Fifth;-Octave;+Twelfth;Power Chord
+oscC_level|float|0;1;1
+oscC_mode|choice|Wavetable;Additive;Resynth
+oscC_oct|int|-3;3
+oscC_on|bool|
+oscC_pan|float|-1;1;1
+oscC_playback|choice|Once;Loop
+oscC_pos|float|0;1;1
+oscC_semi|int|-12;12
+oscC_specCut|float|0;1;1
+oscC_specFilter|choice|Off;Lowpass;Highpass;Bandpass;Comb;Formant
+oscC_specRes|float|0;1;1
+oscC_spectral|bool|
+oscC_speed|float|0;4;0.5
+oscC_stretch|float|-1;1;1
+oscC_table|choice|Basic Shapes;Pulse Width;Formant Sweep;Harmonic Build
+oscC_tilt|float|-1;1;1
+oscC_unison|int|1;8
+pitch|float|-24;24;1

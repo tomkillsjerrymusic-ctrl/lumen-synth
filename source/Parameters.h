@@ -3,8 +3,16 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <vector>
 
-// Central list of parameter IDs. Never rename an ID once released:
-// hosts store automation and presets by these strings.
+// Central list of parameter IDs.
+//
+// FROZEN since v0.4.0 (tests/parameters.snapshot, checked by LumenRenderTest):
+//  - never rename or remove an ID, or change a range; hosts store automation
+//    and projects by these strings and normalised values
+//  - choice lists (including mod sources / targets) are stored by index:
+//    only APPEND new items at the end, never reorder or insert
+//  - new modulation targets must be appended after tgt::pitch, new sources
+//    after the macros
+// Adding new parameters is fine.
 namespace lumen::param
 {
     inline constexpr int version     = 1;
@@ -28,6 +36,8 @@ namespace lumen::param
     inline juce::Identifier macroNameProperty (int i) { return juce::Identifier ("macroName" + juce::String (i + 1)); }
     inline const juce::Identifier presetNameProperty     { "presetName" };
     inline const juce::Identifier presetCategoryProperty { "presetCategory" };
+    inline const juce::Identifier stateVersionProperty   { "stateVersion" };
+    inline constexpr int currentStateVersion = 1;   // bump + migrate in applyStateXml if the format changes
 
     inline const juce::String masterGain    { "masterGain" };
     inline const juce::String filterRouting { "filterRouting" };

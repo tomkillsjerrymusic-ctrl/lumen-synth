@@ -3,7 +3,7 @@
 A hybrid wavetable + additive synthesizer plug-in (VST3, Windows first).
 Every oscillator can switch between a **Wave** view and a **Spectral** (partials) view.
 
-Status: **v0.3 (M4 + M5)**: 3 oscillators (Wavetable, Additive or Resynth, with a Spectral switch), 2 filters,
+Status: **v0.4.0 beta**: 3 oscillators (Wavetable, Additive or Resynth, with a Spectral switch), 2 filters,
 3 envelopes, 2 LFOs, 8 macros, 16-slot mod matrix, effects rack, arpeggiator and 16 factory presets.
 See `research/` for the full design.
 
@@ -58,6 +58,13 @@ Off-screen UI screenshot: `LumenRenderTest.exe --screenshot out.png [page 0-3] [
 Plug-in validation: download [pluginval](https://github.com/Tracktion/pluginval) into `tools/pluginval/`, then
 `tools/pluginval/pluginval.exe --strictness-level 5 --validate build/Lumen_artefacts/Release/VST3/Lumen.vst3`
 
+Release package (build, run all tests, zip in `dist/`, plus an installer if
+[Inno Setup 6](https://jrsoftware.org/isinfo.php) is installed):
+
+```bash
+powershell -ExecutionPolicy Bypass -File scripts/package.ps1
+```
+
 Outputs:
 - `build/Lumen_artefacts/Release/VST3/Lumen.vst3`: copy to `C:\Program Files\Common Files\VST3\` to use in your DAW
 - `build/Lumen_artefacts/Release/Standalone/Lumen.exe`: runs without a DAW
@@ -72,7 +79,23 @@ Outputs:
 | M3 ✅ | Additive oscillator, Wave ⇄ Spectral toggle, spectral strip |
 | M4 ✅ | Audio resynthesis (pitch detection, harmonic analysis, playhead) |
 | M5 ✅ | FX rack, arpeggiator, Easy page, macros, presets |
-| M6 | Beta: pluginval, CPU tuning, installer |
+| M6 ✅ | Beta: parameter freeze, CPU tuning, pluginval strictness 10, release package |
+
+## Compatibility promise (since v0.4.0)
+
+Parameter IDs, ranges and choice orders are frozen (`tests/parameters.snapshot`), so projects
+and presets saved with v0.4.0 keep loading correctly in later versions. The test suite fails
+if a change would break that. New parameters may be added; choice lists may only grow at the end.
+
+## Performance (v0.4.0, 48 kHz, 16 voices held)
+
+| Preset | CPU (one core) |
+|---|---|
+| Glass Bells | ~2 % |
+| Formant Choir | ~6 % |
+| Reese Growl / Super Saw Lead | ~7-8 % |
+| Frozen Air | ~9 % |
+| Blur Pad | ~14 % |
 
 ## License
 

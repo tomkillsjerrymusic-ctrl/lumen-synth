@@ -170,6 +170,7 @@ std::unique_ptr<juce::XmlElement> LumenProcessor::createStateXml()
         if (auto data = resynthCurrent[(size_t) osc])
             state.appendChild (data->toValueTree (osc), nullptr);
 
+    state.setProperty (lumen::param::stateVersionProperty, lumen::param::currentStateVersion, nullptr);
     return state.createXml();
 }
 
@@ -195,6 +196,22 @@ void LumenProcessor::applyStateXml (const juce::XmlElement& xml)
     }
 
     apvts.replaceState (tree);
+
+    // replaceState only notifies parameters whose stored value changed. A
+    // bool/choice can hold an in-between normalised value (e.g. 0.26 from
+    // automation) that maps to the same stored value, so re-sync explicitly.
+    for (auto* p : getParameters())
+        if (auto* rp = dynamic_cast<juce::RangedAudioParameter*> (p))
+        {
+            const auto child = apvts.state.getChildWithProperty ("id", rp->getParameterID());
+            if (child.isValid() && child.hasProperty ("value"))
+            {
+                const float norm = rp->convertTo0to1 ((float) child.getProperty ("value"));
+                if (std::abs (rp->getValue() - norm) > 1.0e-6f)
+                    rp->setValueNotifyingHost (norm);
+            }
+        }
+
     for (int osc = 0; osc < lumen::param::numOscs; ++osc)
         setResynth (osc, loaded[(size_t) osc]);
 }
