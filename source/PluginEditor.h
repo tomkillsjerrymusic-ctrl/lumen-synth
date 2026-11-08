@@ -37,6 +37,7 @@ private:
     void updateEnabledStates();
     void showPage (int page);
     void selectOsc (int index);
+    void loadSample (int osc, const juce::File& file);
     lumen::ParamSection& addSection (juce::Component& page, std::unique_ptr<lumen::ParamSection>);
     lumen::DragChip& addChip (lumen::ParamSection& section, int source, const juce::String& text);
     void layoutMainPage();

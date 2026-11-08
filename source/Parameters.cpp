@@ -120,6 +120,12 @@ namespace lumen::param
             g->addChild (std::make_unique<AudioParameterFloat>  (pid (osc (i, "specRes")),   n + "Spec Res", unit, 0.3f));
             g->addChild (std::make_unique<AudioParameterChoice> (pid (osc (i, "harmonize")), n + "Harmonize", spectral::harmonizeNames(), 0));
             g->addChild (std::make_unique<AudioParameterFloat>  (pid (osc (i, "harmMix")),   n + "Harm Mix", unit, 0.5f));
+
+            // Resynthesis playback (M4)
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (osc (i, "speed")),     n + "Speed",
+                                                                 NormalisableRange<float> (0.0f, 4.0f, 0.0f, 0.5f), 1.0f,
+                                                                 AudioParameterFloatAttributes().withLabel ("x")));
+            g->addChild (std::make_unique<AudioParameterChoice> (pid (osc (i, "playback")),  n + "Playback", StringArray { "Once", "Loop" }, 0));
             layout.add (std::move (g));
         }
 

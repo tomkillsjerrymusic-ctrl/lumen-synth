@@ -16,7 +16,7 @@ namespace lumen
     struct VoiceParams
     {
         using P = std::atomic<float>*;
-        struct Osc  { P on, table, oct, semi, unison, mode, spectral, harmonics, even, specFilter, harmonize; };
+        struct Osc  { P on, table, oct, semi, unison, mode, spectral, harmonics, even, specFilter, harmonize, speed, playback; };
         struct Flt  { P on, type, key; };
         struct Env  { P attack, decay, sustain, release; };
         struct Lfo  { P shape; };
@@ -35,7 +35,11 @@ namespace lumen
         std::array<P, param::numMacros> macros;
         P routing, bendRange;
 
-        explicit VoiceParams (juce::AudioProcessorValueTreeState& state);
+        // Resynthesis data per oscillator, owned by the processor (lock-free reads).
+        const std::array<std::atomic<const ResynthData*>, param::numOscs>* resynth = nullptr;
+
+        VoiceParams (juce::AudioProcessorValueTreeState& state,
+                     const std::array<std::atomic<const ResynthData*>, param::numOscs>& resynthSlots);
     };
 
     struct Sound final : juce::SynthesiserSound
@@ -92,5 +96,6 @@ namespace lumen
         int note = 60;
         float velocity = 1.0f;
         float bendSemis = 0.0f;
+        juce::int64 noteSamples = 0;   // time since note-on (resynthesis playhead)
     };
 }

@@ -16,6 +16,7 @@ namespace lumen
         ~EasyPage() override;
 
         void refresh();
+        HeroDisplay& getHero() noexcept { return hero; }
         void paint (juce::Graphics&) override;
         void resized() override;
 

@@ -3,6 +3,7 @@
 #include <juce_core/juce_core.h>
 #include <array>
 #include "Wavetable.h"
+#include "Resynth.h"
 
 // Shared spectral model, used by the audio engine and the UI (so the display
 // always shows exactly what is synthesised).
@@ -17,7 +18,7 @@ namespace lumen::spectral
     constexpr int numBins      = tableSize / 2;      // j = 0..511 (0 unused)
     constexpr int maxHarmonics = (numBins - 1) / 2;  // 255
 
-    enum class Mode       { Wavetable, Additive };
+    enum class Mode       { Wavetable, Additive, Resynth };
     enum class FilterType { Off, Lowpass, Highpass, Bandpass, Comb, Formant };
     enum class Harmonize  { Off, OctaveUp, FifthUp, OctaveDown, Twelfth, PowerChord };
 
@@ -36,6 +37,7 @@ namespace lumen::spectral
         float cutoff = 0.5f, resonance = 0.3f;
         Harmonize harmonize = Harmonize::Off;
         float harmonizeMix = 0.5f;
+        const ResynthData* resynth = nullptr;   // Resynth mode: position = playhead (0..1)
 
         bool operator== (const Params&) const = default;
     };

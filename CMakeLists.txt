@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(Lumen VERSION 0.2.0 LANGUAGES C CXX)
+project(Lumen VERSION 0.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -39,6 +39,7 @@ set(LUMEN_SOURCES
     source/PluginEditor.cpp
     source/dsp/Arpeggiator.cpp
     source/dsp/FxChain.cpp
+    source/dsp/Resynth.cpp
     source/dsp/Spectral.cpp
     source/dsp/SpectralOscillator.cpp
     source/dsp/Voice.cpp

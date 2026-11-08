@@ -10,7 +10,7 @@ namespace lumen
 {
     // Large pseudo-3D wavetable view of the selected oscillator. Follows the
     // live (modulated) position of the latest note. A/B/C tabs switch oscillator.
-    class HeroDisplay final : public juce::Component
+    class HeroDisplay final : public juce::Component, public juce::FileDragAndDropTarget
     {
     public:
         HeroDisplay (juce::AudioProcessorValueTreeState& state, const WavetableBank& bank, const ModDisplay& display);
@@ -18,6 +18,15 @@ namespace lumen
         void setOsc (int index);
         int getOsc() const noexcept { return osc; }
         std::function<void (int)> onOscSelected;
+
+        // Resynthesis: where to get the analysed sample, and what to do with a new file.
+        std::function<std::shared_ptr<const ResynthData> (int osc)> getResynth;
+        std::function<void (int osc, const juce::File&)> onLoadFile;
+
+        bool isInterestedInFileDrag (const juce::StringArray& files) override;
+        void fileDragEnter (const juce::StringArray&, int, int) override { dropHover = true;  repaint(); }
+        void fileDragExit (const juce::StringArray&) override             { dropHover = false; repaint(); }
+        void filesDropped (const juce::StringArray& files, int, int) override;
 
         void refresh();
         void paint (juce::Graphics&) override;
@@ -29,14 +38,24 @@ namespace lumen
         spectral::Params currentSpectralParams() const;
         void paintWave (juce::Graphics&, juce::Rectangle<float> inner, juce::Colour base, bool active);
         void paintSpectrum (juce::Graphics&, juce::Rectangle<float> inner, juce::Colour base, bool active);
+        void paintResynth (juce::Graphics&, juce::Rectangle<float> inner, juce::Colour base, bool active);
+        juce::Rectangle<float> loadButtonBounds() const;
+        void chooseFile();
 
         juce::AudioProcessorValueTreeState& state;
         const WavetableBank& bank;
         const ModDisplay& display;
         int osc = 0;
         float on = -1, table = -1, basePos = -1, livePos = -1;
-        bool spectralView = false;
+        bool spectralView = false, resynthView = false, dropHover = false;
         spectral::Params lastSpectral;
+
+        std::shared_ptr<const ResynthData> resynthData;
+        float playhead = -1.0f;
+        juce::Image spectrogram;
+        const ResynthData* spectrogramFor = nullptr;
+        juce::Colour spectrogramColour;
+        std::unique_ptr<juce::FileChooser> chooser;
     };
 
     // ADSR curve for one envelope.

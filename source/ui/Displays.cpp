@@ -84,15 +84,23 @@ namespace lumen
         const float live = juce::jlimit (0.0f, 1.0f, p + display.offset (param::tgt::osc (osc, param::tgt::OscPos)));
 
         const auto sp = currentSpectralParams();
-        const bool specView = sp.mode == spectral::Mode::Additive
-                           || state.getRawParameterValue (param::osc (osc, "spectral"))->load() > 0.5f;
+        const bool resView = sp.mode == spectral::Mode::Resynth;
+        const bool specView = ! resView && (sp.mode == spectral::Mode::Additive
+                                            || state.getRawParameterValue (param::osc (osc, "spectral"))->load() > 0.5f);
+
+        auto data = getResynth != nullptr ? getResynth (osc) : nullptr;
+        const float head = display.owner.load() >= 0 ? display.resynthPos[(size_t) osc].load() : live;
 
         if (o != on || t != table || p != basePos || std::abs (live - livePos) > 0.001f
-            || specView != spectralView || ! (sp == lastSpectral))
+            || specView != spectralView || resView != resynthView || ! (sp == lastSpectral)
+            || data != resynthData || std::abs (head - playhead) > 0.001f)
         {
             on = o; table = t; basePos = p; livePos = live;
             spectralView = specView;
+            resynthView = resView;
             lastSpectral = sp;
+            resynthData = std::move (data);
+            playhead = head;
             repaint();
         }
     }
@@ -103,8 +111,54 @@ namespace lumen
         return { (float) getWidth() - 12.0f - (float) (param::numOscs - i) * (w + 4.0f), 10.0f, w, h };
     }
 
+    juce::Rectangle<float> HeroDisplay::loadButtonBounds() const
+    {
+        return { tabBounds (0).getX() - 128.0f, 10.0f, 118.0f, 22.0f };
+    }
+
+    bool HeroDisplay::isInterestedInFileDrag (const juce::StringArray& files)
+    {
+        for (const auto& f : files)
+            if (juce::File (f).hasFileExtension ("wav;aif;aiff;flac;ogg"))
+                return true;
+        return false;
+    }
+
+    void HeroDisplay::filesDropped (const juce::StringArray& files, int, int)
+    {
+        dropHover = false;
+        repaint();
+        for (const auto& f : files)
+            if (juce::File (f).hasFileExtension ("wav;aif;aiff;flac;ogg"))
+            {
+                if (onLoadFile) onLoadFile (osc, juce::File (f));
+                return;
+            }
+    }
+
+    void HeroDisplay::chooseFile()
+    {
+        chooser = std::make_unique<juce::FileChooser> ("Load a sample to resynthesise",
+                                                       juce::File::getSpecialLocation (juce::File::userMusicDirectory),
+                                                       "*.wav;*.aif;*.aiff;*.flac;*.ogg");
+        juce::Component::SafePointer<HeroDisplay> safe (this);
+        const int target = osc;
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                              [safe, target] (const juce::FileChooser& fc)
+                              {
+                                  if (safe != nullptr && fc.getResult().existsAsFile() && safe->onLoadFile)
+                                      safe->onLoadFile (target, fc.getResult());
+                              });
+    }
+
     void HeroDisplay::mouseUp (const juce::MouseEvent& e)
     {
+        if (loadButtonBounds().contains (e.position))
+        {
+            chooseFile();
+            return;
+        }
+
         for (int i = 0; i < param::numOscs; ++i)
             if (tabBounds (i).contains (e.position))
             {
@@ -138,14 +192,26 @@ namespace lumen
         g.setColour (theme::textDim);
         g.setFont (juce::FontOptions (12.0f));
         juce::String info;
-        if (spectralView && lastSpectral.mode == spectral::Mode::Additive)
+        if (resynthView)
+        {
+            if (resynthData == nullptr)
+                info = "RESYNTH  |  no sample: drop an audio file here or click Load";
+            else
+                info = resynthData->name + "  |  "
+                     + (resynthData->pitched ? "root " + juce::MidiMessage::getMidiNoteName (resynthData->rootNote(), true, true, 4)
+                                             : juce::String ("unpitched, root C2"))
+                     + "  |  " + juce::String (resynthData->duration(), 1) + " s";
+        }
+        else if (spectralView && lastSpectral.mode == spectral::Mode::Additive)
             info = "SPECTRAL  |  Additive, " + juce::String (juce::roundToInt (lastSpectral.harmonics)) + " harmonics";
         else
             info = juce::String (spectralView ? "SPECTRAL  |  " : "") + wt.getName() + "   frame "
                  + juce::String (juce::roundToInt (livePos * (float) (wt.getNumFrames() - 1)) + 1) + " / " + juce::String (wt.getNumFrames());
         if (! active)
             info += "   (off)";
-        g.drawText (info, bounds.reduced (14.0f, 10.0f).removeFromTop (22.0f).withTrimmedLeft (64.0f), juce::Justification::centredLeft);
+        auto infoArea = bounds.reduced (14.0f, 10.0f).removeFromTop (22.0f).withTrimmedLeft (64.0f);
+        infoArea.setRight ((resynthView ? loadButtonBounds().getX() : tabBounds (0).getX()) - 10.0f);
+        g.drawFittedText (info, infoArea.toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
 
         // Tabs
         for (int i = 0; i < param::numOscs; ++i)
@@ -161,11 +227,95 @@ namespace lumen
             g.drawText (juce::String::charToString ((juce::juce_wchar) ('A' + i)), r, juce::Justification::centred);
         }
 
+        // Load button (resynth mode)
+        if (resynthView)
+        {
+            const auto r = loadButtonBounds();
+            g.setColour (colour.withAlpha (0.18f));
+            g.fillRoundedRectangle (r, 5.0f);
+            g.setColour (colour);
+            g.drawRoundedRectangle (r, 5.0f, 1.0f);
+            g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
+            g.drawText ("Load sample...", r, juce::Justification::centred);
+        }
+
         auto inner = bounds.reduced (20.0f, 16.0f).withTrimmedTop (30.0f);
-        if (spectralView)
+        if (resynthView)
+            paintResynth (g, inner, base, active);
+        else if (spectralView)
             paintSpectrum (g, inner, base, active);
         else
             paintWave (g, inner, base, active);
+    }
+
+    void HeroDisplay::paintResynth (juce::Graphics& g, juce::Rectangle<float> inner, juce::Colour base, bool active)
+    {
+        if (dropHover)
+        {
+            g.setColour (base.withAlpha (0.15f));
+            g.fillRoundedRectangle (inner, 6.0f);
+            g.setColour (base);
+            g.drawRoundedRectangle (inner, 6.0f, 2.0f);
+        }
+
+        if (resynthData == nullptr)
+        {
+            g.setColour (theme::textDim);
+            g.setFont (juce::FontOptions (16.0f));
+            g.drawText ("Drop a WAV, AIFF, FLAC or Ogg file here", inner, juce::Justification::centred);
+            return;
+        }
+
+        // Spectrogram (time left to right, harmonics bottom to top on a log scale); cached.
+        const auto& d = *resynthData;
+        if (spectrogramFor != resynthData.get() || spectrogramColour != base || spectrogram.isNull())
+        {
+            // Each harmonic is drawn as a thin line at its exact log-frequency position.
+            constexpr int rows = 320;
+            spectrogram = juce::Image (juce::Image::ARGB, d.numFrames, rows, true);
+            float maxA = 1.0e-9f;
+            for (auto a : d.amps) maxA = juce::jmax (maxA, a);
+            for (int f = 0; f < d.numFrames; ++f)
+            {
+                const float* fr = d.frame (f);
+                for (int row = 0; row < rows; ++row)
+                {
+                    const double h = std::exp2 (8.0 * row / (rows - 1));                  // harmonic number at this row
+                    const int k = juce::jlimit (1, ResynthData::numHarmonics, (int) std::round (h));
+                    const double distOct = std::log2 (h / k);
+                    const float line = (float) std::exp (-(distOct * distOct) / (2.0 * 0.03 * 0.03));
+                    const float db = 20.0f * std::log10 (juce::jmax (1.0e-6f, fr[k] / maxA));
+                    const float t = std::sqrt (juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 60.0f)) * line;
+                    spectrogram.setPixelAt (f, rows - 1 - row, base.withAlpha (juce::jmin (1.0f, t * 1.2f)).brighter (t * 0.6f));
+                }
+            }
+            spectrogramFor = resynthData.get();
+            spectrogramColour = base;
+        }
+
+        auto area = inner.withTrimmedBottom (14.0f);
+        g.setOpacity (active ? 1.0f : 0.5f);
+        g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality);
+        g.drawImage (spectrogram, area, juce::RectanglePlacement::stretchToFit);
+        g.setOpacity (1.0f);
+
+        // Time axis
+        g.setColour (theme::textDim);
+        g.setFont (juce::FontOptions (10.0f));
+        for (int i = 0; i <= 4; ++i)
+        {
+            const float x = area.getX() + area.getWidth() * (float) i / 4.0f;
+            g.drawText (juce::String (d.duration() * i / 4.0, 2) + " s", juce::Rectangle<float> (x - 30.0f, area.getBottom() + 1.0f, 60.0f, 12.0f),
+                        juce::Justification::centred);
+        }
+
+        // Start position and live playhead
+        const float startX = area.getX() + juce::jlimit (0.0f, 1.0f, basePos) * area.getWidth();
+        g.setColour (theme::text.withAlpha (0.35f));
+        g.drawVerticalLine ((int) startX, area.getY(), area.getBottom());
+        const float headX = area.getX() + juce::jlimit (0.0f, 1.0f, playhead) * area.getWidth();
+        g.setColour (theme::text);
+        g.fillRect (juce::Rectangle<float> (headX - 1.0f, area.getY(), 2.0f, area.getHeight()));
     }
 
     void HeroDisplay::paintSpectrum (juce::Graphics& g, juce::Rectangle<float> inner, juce::Colour base, bool active)

@@ -11,6 +11,7 @@
 #include "dsp/ModDisplay.h"
 #include "dsp/FxChain.h"
 #include "dsp/Arpeggiator.h"
+#include "dsp/Resynth.h"
 
 class LumenProcessor final : public juce::AudioProcessor
 {
@@ -45,7 +46,11 @@ public:
 
     std::unique_ptr<juce::XmlElement> createStateXml();
     void applyStateXml (const juce::XmlElement&);
-    void clearResynth() {}   // resynthesis data arrives in M4
+    // ---- Resynthesis samples (message thread) --------------------------------------
+    bool loadResynthFile (int osc, const juce::File& file, juce::String& error);
+    void setResynth (int osc, std::shared_ptr<const lumen::ResynthData> data);
+    std::shared_ptr<const lumen::ResynthData> getResynth (int osc) const;
+    void clearResynth();
 
     const lumen::WavetableBank& getWavetables() const noexcept { return wavetables; }
     const lumen::ModDisplay& getModDisplay() const noexcept    { return modDisplay; }
@@ -56,8 +61,16 @@ public:
     int lastEditorPage = 0;                  // UI only: reopen on the same page
 
 private:
-    // Declaration order matters: apvts -> wavetables -> voiceParams -> synth.
+    // Declaration order matters: apvts -> wavetables -> resynth slots -> voiceParams -> synth.
     lumen::WavetableBank wavetables;
+
+    // The audio thread only reads these raw pointers. The shared_ptrs below keep
+    // the data alive; replaced data is retired (kept a while) rather than freed,
+    // so a voice can never see freed memory and the audio thread never frees.
+    std::array<std::atomic<const lumen::ResynthData*>, lumen::param::numOscs> resynthSlots {};
+    std::array<std::shared_ptr<const lumen::ResynthData>, lumen::param::numOscs> resynthCurrent;
+    std::vector<std::shared_ptr<const lumen::ResynthData>> resynthRetired;
+
     lumen::VoiceParams voiceParams;
     lumen::ModDisplay modDisplay;
     juce::Synthesiser synth;

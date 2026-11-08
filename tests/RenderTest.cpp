@@ -54,6 +54,28 @@ namespace
     }
 }
 
+// 2 s test tone at 220 Hz: 12 harmonics at 1/k whose upper harmonics fade
+// out over time (bright -> dark), with a short fade-in/out.
+static juce::AudioBuffer<float> makeTestTone (double sr)
+{
+    const int len = (int) (sr * 2.0);
+    juce::AudioBuffer<float> b (1, len);
+    for (int i = 0; i < len; ++i)
+    {
+        const double t = i / sr;
+        const double darken = t / 2.0;   // 0 -> 1
+        double s = 0.0;
+        for (int k = 1; k <= 12; ++k)
+        {
+            const double fade = k == 1 ? 1.0 : std::pow (1.0 - 0.9 * darken, k - 1);
+            s += (1.0 / k) * fade * std::sin (juce::MathConstants<double>::twoPi * 220.0 * k * t);
+        }
+        const double env = juce::jmin (1.0, t / 0.01) * juce::jmin (1.0, (2.0 - t) / 0.01);
+        b.setSample (0, i, (float) (0.4 * s * env));
+    }
+    return b;
+}
+
 // Draws the editor off-screen with a few demo modulations while a note plays.
 static int screenshot (const juce::File& file, int page, const juce::String& preset)
 {
@@ -98,6 +120,24 @@ static int screenshot (const juce::File& file, int page, const juce::String& pre
             if (pm.getFactoryName (i) == preset)
                 pm.loadFactory (i);
         for (int b = 0; b < 40; ++b)
+        {
+            juce::MidiBuffer midi;
+            if (b == 0) midi.addEvent (juce::MidiMessage::noteOn (1, 57, 0.9f), 0);
+            proc.processBlock (buf, midi);
+        }
+    }
+
+    if (preset == "resynth")
+    {
+        juce::String err;
+        proc.setResynth (0, lumen::resynth::analyse (makeTestTone (48000.0), 48000.0, "test tone", err));
+        setParam (proc, osc (0, "mode"), 2.0f);
+        setParam (proc, osc (0, "pos"), 0.0f);
+        setParam (proc, osc (0, "specFilter"), 0.0f);
+        juce::MidiBuffer off;
+        off.addEvent (juce::MidiMessage::allNotesOff (1), 0);
+        proc.processBlock (buf, off);
+        for (int b = 0; b < 160; ++b)   // ~0.85 s into the sample
         {
             juce::MidiBuffer midi;
             if (b == 0) midi.addEvent (juce::MidiMessage::noteOn (1, 57, 0.9f), 0);
@@ -532,6 +572,91 @@ int main (int argc, char** argv)
                && b.apvts.state.getProperty (macroNameProperty (2)).toString() == "My Macro"
                && b.getPresets().getCurrentName() == a.getPresets().getCurrentName(),
                "state: parameters, macro names and preset name survive save/load");
+    }
+
+    // 11) Resynthesis
+    {
+        using namespace lumen::param;
+        auto tone = makeTestTone (sr);
+        juce::String error;
+        auto data = lumen::resynth::analyse (tone, sr, "test tone", error);
+        check (data != nullptr, "resynth: analysis succeeds (" + error + ")");
+        if (data != nullptr)
+        {
+            const float* early = data->frame (2);
+            const float* late  = data->frame (data->numFrames - 3);
+            std::cout << "Resynth: f0 " << data->f0 << " Hz, root " << data->rootNote() << ", " << data->numFrames
+                      << " frames over " << data->duration() << " s; early h2/h1 " << early[2] / early[1]
+                      << ", h3/h1 " << early[3] / early[1] << ", late h3/h1 " << late[3] / late[1] << "\n";
+            check (std::abs (data->f0 - 220.0) < 2.0 && data->pitched && data->rootNote() == 57, "resynth: detects 220 Hz (A3) as the root");
+            check (std::abs (early[2] / early[1] - 0.5f) < 0.08f && std::abs (early[3] / early[1] - 0.33f) < 0.08f,
+                   "resynth: harmonic levels match the source (1/k)");
+            check (late[3] / late[1] < early[3] / early[1] * 0.5f, "resynth: captures the spectrum changing over time");
+            check (std::abs (data->duration() - 2.0) < 0.1, "resynth: duration matches the sample");
+
+            // Noise has no pitch
+            juce::AudioBuffer<float> noise (1, (int) sr);
+            juce::Random rng (7);
+            for (int i = 0; i < noise.getNumSamples(); ++i)
+                noise.setSample (0, i, rng.nextFloat() * 2.0f - 1.0f);
+            auto n = lumen::resynth::analyse (noise, sr, "noise", error);
+            check (n != nullptr && ! n->pitched, "resynth: white noise is reported as unpitched");
+
+            // Playing it: A4 sounds at 440 Hz, and the playhead moves (brightness falls over time).
+            LumenProcessor proc;
+            proc.setResynth (0, data);
+            setParam (proc, osc (0, "mode"), 2.0f);
+            setParam (proc, osc (0, "pos"), 0.0f);   // play from the start
+            setParam (proc, filter (0, "on"), 0.0f);
+            setParam (proc, env (0, "sustain"), 1.0f);
+            proc.prepareToPlay (sr, block);
+
+            juce::AudioBuffer<float> out (2, (int) (sr * 2.0));
+            juce::AudioBuffer<float> buf (2, block);
+            for (int pos = 0; pos + block <= out.getNumSamples(); pos += block)
+            {
+                juce::MidiBuffer midi;
+                if (pos == 0) midi.addEvent (juce::MidiMessage::noteOn (1, 69, 0.8f), 0);
+                proc.processBlock (buf, midi);
+                for (int ch = 0; ch < 2; ++ch)
+                    out.copyFrom (ch, pos, buf, ch, 0, block);
+            }
+
+            int crossings = 0;
+            for (int i = (int) (0.1 * sr); i < (int) (0.6 * sr); ++i)
+                if ((out.getSample (0, i) >= 0.0f) != (out.getSample (0, i - 1) >= 0.0f))
+                    ++crossings;
+            const double hz = crossings / 2.0 / 0.5;
+            auto hf = [&out] (int start, int len)
+            {
+                double s = 0.0, e = 0.0;
+                for (int i = start + 1; i < start + len; ++i)
+                {
+                    const double d = out.getSample (0, i) - out.getSample (0, i - 1);
+                    s += d * d;
+                    e += (double) out.getSample (0, i) * out.getSample (0, i);
+                }
+                return std::sqrt (s / juce::jmax (1.0e-12, e));   // brightness: HF energy relative to level
+            };
+            const double bright0 = hf ((int) (0.1 * sr), (int) (0.3 * sr)), bright1 = hf ((int) (1.6 * sr), (int) (0.3 * sr));
+            std::cout << "Resynth playback: A4 measured " << hz << " Hz; brightness " << bright0 << " -> " << bright1 << "\n";
+            check (std::abs (hz - 440.0) < 8.0, "resynth: plays at the keyboard pitch (A4 = 440 Hz)");
+            check (bright1 < bright0 * 0.8, "resynth: playhead moves through the sample (gets darker like the source)");
+
+            // Samples travel with the project state.
+            juce::MemoryBlock blob;
+            proc.getStateInformation (blob);
+            LumenProcessor restored;
+            restored.setStateInformation (blob.getData(), (int) blob.getSize());
+            auto back = restored.getResynth (0);
+            check (back != nullptr && back->numFrames == data->numFrames && std::abs (back->f0 - data->f0) < 0.01
+                   && back->amps == data->amps && back->name == data->name,
+                   "resynth: sample analysis is saved and restored with the project (" + juce::String ((int) blob.getSize() / 1024) + " KB state)");
+
+            // Loading a factory preset clears it again.
+            restored.getPresets().loadFactory (0);
+            check (restored.getResynth (0) == nullptr, "resynth: factory presets clear loaded samples");
+        }
     }
 
     std::cout << (failures == 0 ? "ALL PASSED\n" : "FAILURES\n");

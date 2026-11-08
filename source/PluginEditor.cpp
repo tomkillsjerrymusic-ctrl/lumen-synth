@@ -57,11 +57,11 @@ LumenEditor::LumenEditor (LumenProcessor& p)
 
         // Spectral strip for this oscillator (shown under the hero when selected)
         juce::StringArray spIds;
-        for (auto* n : { "mode", "spectral", "harmonics", "tilt", "even", "stretch", "blur",
-                         "specFilter", "specCut", "specRes", "harmonize", "harmMix" })
+        for (auto* n : { "mode", "spectral", "harmonics", "tilt", "even", "stretch", "blur", "speed",
+                         "specFilter", "specCut", "specRes", "harmonize", "harmMix", "playback" })
             spIds.add (param::osc (i, n));
         spectralStrips.push_back (&addSection (mainPage, std::make_unique<ParamSection> ("Osc " + letter + "  Spectral", theme::forOsc (i),
-                                                                                       s, matrix, md, spIds, 8, "Osc " + letter + " ")));
+                                                                                       s, matrix, md, spIds, 9, "Osc " + letter + " ")));
     }
 
     // ---- Filters + global -----------------------------------------------------
@@ -131,6 +131,13 @@ LumenEditor::LumenEditor (LumenProcessor& p)
     // ---- Easy + Matrix pages --------------------------------------------------------
     easyPage = std::make_unique<EasyPage> (s, processor.getWavetables(), matrix, md);
     addChildComponent (*easyPage);
+
+    // ---- Resynthesis sample loading (both hero displays) ---------------------------------
+    for (auto* h : { hero.get(), &easyPage->getHero() })
+    {
+        h->getResynth = [this] (int osc) { return processor.getResynth (osc); };
+        h->onLoadFile = [this] (int osc, const juce::File& file) { loadSample (osc, file); };
+    }
     matrixView = std::make_unique<MatrixView> (s, matrix);
     addChildComponent (*matrixView);
 
@@ -167,6 +174,28 @@ DragChip& LumenEditor::addChip (ParamSection& section, int source, const juce::S
     auto& chip = *chips.back();
     section.addHeaderItem (chip, chip.getPreferredWidth());
     return chip;
+}
+
+void LumenEditor::loadSample (int osc, const juce::File& file)
+{
+    juce::String error;
+    if (! processor.loadResynthFile (osc, file, error))
+    {
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Couldn't load sample", error);
+        return;
+    }
+
+    // Switch the oscillator to Resynth and make sure it is on.
+    auto set = [this] (const juce::String& id, float value)
+    {
+        auto* p = processor.apvts.getParameter (id);
+        p->beginChangeGesture();
+        p->setValueNotifyingHost (p->convertTo0to1 (value));
+        p->endChangeGesture();
+    };
+    set (param::osc (osc, "mode"), (float) spectral::Mode::Resynth);
+    set (param::osc (osc, "on"), 1.0f);
+    set (param::osc (osc, "pos"), 0.0f);   // play from the start of the new sample
 }
 
 void LumenEditor::selectOsc (int index)
@@ -222,10 +251,13 @@ void LumenEditor::updateEnabledStates()
         const int mode = (int) s.getRawParameterValue (param::osc (i, "mode"))->load();
         const bool wavetable = mode == (int) spectral::Mode::Wavetable;
         const bool additive  = mode == (int) spectral::Mode::Additive;
+        const bool resynth   = mode == (int) spectral::Mode::Resynth;
         const bool spectralOn = ! wavetable || s.getRawParameterValue (param::osc (i, "spectral"))->load() > 0.5f;
 
         oscRow[(size_t) i]->setParamEnabled (param::osc (i, "table"), wavetable);
         oscRow[(size_t) i]->setParamEnabled (param::osc (i, "pos"), ! additive);
+        spectralStrips[(size_t) i]->setParamEnabled (param::osc (i, "speed"), resynth);
+        spectralStrips[(size_t) i]->setParamEnabled (param::osc (i, "playback"), resynth);
 
         auto* strip = spectralStrips[(size_t) i];
         strip->setParamEnabled (param::osc (i, "spectral"), wavetable);

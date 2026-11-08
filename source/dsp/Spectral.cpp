@@ -3,7 +3,7 @@
 
 namespace lumen::spectral
 {
-    juce::StringArray modeNames()      { return { "Wavetable", "Additive" }; }
+    juce::StringArray modeNames()      { return { "Wavetable", "Additive", "Resynth" }; }
     juce::StringArray filterNames()    { return { "Off", "Lowpass", "Highpass", "Bandpass", "Comb", "Formant" }; }
     juce::StringArray harmonizeNames() { return { "Off", "+Octave", "+Fifth", "-Octave", "+Twelfth", "Power Chord" }; }
 
@@ -54,6 +54,20 @@ namespace lumen::spectral
                 sumSq += a * a;
             }
             gain = sumSq > 1.0e-12f ? 1.0f / (1.2f * std::sqrt (sumSq)) : 0.0f;
+        }
+        else if (p.mode == Mode::Resynth)
+        {
+            const auto* r = p.resynth;
+            if (r == nullptr || r->numFrames == 0)
+                return 0.0f;
+            const float framePos = juce::jlimit (0.0f, 1.0f, p.position) * (float) (r->numFrames - 1);
+            const int f0 = (int) framePos;
+            const float frac = framePos - (float) f0;
+            const float* a = r->frame (f0);
+            const float* b = r->frame (f0 + 1);
+            for (int k = 1; k <= juce::jmin (maxHarmonics, ResynthData::numHarmonics); ++k)
+                out[(size_t) (2 * k)] = a[k] + (b[k] - a[k]) * frac;
+            gain = r->normGain;
         }
         else
         {

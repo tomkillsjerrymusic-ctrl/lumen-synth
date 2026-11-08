@@ -1,10 +1,11 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include <juce_audio_formats/juce_audio_formats.h>
 
 LumenProcessor::LumenProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "LumenState", lumen::param::createLayout()),
-      voiceParams (apvts),
+      voiceParams (apvts, resynthSlots),
       fx (apvts)
 {
     constexpr int numVoices = 16;
@@ -106,16 +107,96 @@ const juce::String LumenProcessor::getProgramName (int index)
     return presets.getFactoryName (index);
 }
 
+// ---- Resynthesis ------------------------------------------------------------------
+bool LumenProcessor::loadResynthFile (int osc, const juce::File& file, juce::String& error)
+{
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
+    if (reader == nullptr)
+    {
+        error = "Can't read " + file.getFileName() + " (supported: WAV, AIFF, FLAC, Ogg).";
+        return false;
+    }
+
+    const auto length = (int) juce::jmin<juce::int64> (reader->lengthInSamples, (juce::int64) (reader->sampleRate * 30.0));
+    juce::AudioBuffer<float> audio ((int) juce::jmin (2u, reader->numChannels), length);
+    reader->read (&audio, 0, length, 0, true, audio.getNumChannels() > 1);
+
+    auto data = lumen::resynth::analyse (audio, reader->sampleRate, file.getFileNameWithoutExtension(), error);
+    if (data == nullptr)
+        return false;
+
+    setResynth (osc, std::move (data));
+    return true;
+}
+
+void LumenProcessor::setResynth (int osc, std::shared_ptr<const lumen::ResynthData> data)
+{
+    if (! juce::isPositiveAndBelow (osc, lumen::param::numOscs))
+        return;
+
+    if (resynthCurrent[(size_t) osc] != nullptr)
+        resynthRetired.push_back (resynthCurrent[(size_t) osc]);
+    // Voices read the pointer at most one block before seeing the new one,
+    // so only the last few replaced datasets can still be in use.
+    while (resynthRetired.size() > 8)
+        resynthRetired.erase (resynthRetired.begin());
+
+    resynthCurrent[(size_t) osc] = std::move (data);
+    resynthSlots[(size_t) osc].store (resynthCurrent[(size_t) osc].get(), std::memory_order_release);
+}
+
+std::shared_ptr<const lumen::ResynthData> LumenProcessor::getResynth (int osc) const
+{
+    return juce::isPositiveAndBelow (osc, lumen::param::numOscs) ? resynthCurrent[(size_t) osc] : nullptr;
+}
+
+void LumenProcessor::clearResynth()
+{
+    for (int i = 0; i < lumen::param::numOscs; ++i)
+        setResynth (i, nullptr);
+}
+
 // ---- State ------------------------------------------------------------------------
 std::unique_ptr<juce::XmlElement> LumenProcessor::createStateXml()
 {
-    return apvts.copyState().createXml();
+    auto state = apvts.copyState();
+    for (int i = state.getNumChildren(); --i >= 0;)
+        if (state.getChild (i).hasType (lumen::resynth::treeType))
+            state.removeChild (i, nullptr);
+
+    for (int osc = 0; osc < lumen::param::numOscs; ++osc)
+        if (auto data = resynthCurrent[(size_t) osc])
+            state.appendChild (data->toValueTree (osc), nullptr);
+
+    return state.createXml();
 }
 
 void LumenProcessor::applyStateXml (const juce::XmlElement& xml)
 {
-    if (xml.hasTagName (apvts.state.getType()))
-        apvts.replaceState (juce::ValueTree::fromXml (xml));
+    if (! xml.hasTagName (apvts.state.getType()))
+        return;
+
+    auto tree = juce::ValueTree::fromXml (xml);
+
+    // Samples travel with the state but are not parameters: take them out first.
+    std::array<std::shared_ptr<const lumen::ResynthData>, lumen::param::numOscs> loaded;
+    for (int i = tree.getNumChildren(); --i >= 0;)
+    {
+        auto child = tree.getChild (i);
+        if (child.hasType (lumen::resynth::treeType))
+        {
+            const int osc = (int) child.getProperty ("osc", -1);
+            if (juce::isPositiveAndBelow (osc, lumen::param::numOscs))
+                loaded[(size_t) osc] = lumen::ResynthData::fromValueTree (child);
+            tree.removeChild (i, nullptr);
+        }
+    }
+
+    apvts.replaceState (tree);
+    for (int osc = 0; osc < lumen::param::numOscs; ++osc)
+        setResynth (osc, loaded[(size_t) osc]);
 }
 
 void LumenProcessor::getStateInformation (juce::MemoryBlock& destData)

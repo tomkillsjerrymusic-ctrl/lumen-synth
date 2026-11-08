@@ -5,7 +5,9 @@ namespace lumen
 {
     using namespace param;
 
-    VoiceParams::VoiceParams (juce::AudioProcessorValueTreeState& s)
+    VoiceParams::VoiceParams (juce::AudioProcessorValueTreeState& s,
+                              const std::array<std::atomic<const ResynthData*>, numOscs>& resynthSlots)
+        : resynth (&resynthSlots)
     {
         auto get = [&s] (const juce::String& id)
         {
@@ -18,7 +20,8 @@ namespace lumen
             osc[(size_t) i] = { get (param::osc (i, "on")), get (param::osc (i, "table")), get (param::osc (i, "oct")),
                                 get (param::osc (i, "semi")), get (param::osc (i, "unison")), get (param::osc (i, "mode")),
                                 get (param::osc (i, "spectral")), get (param::osc (i, "harmonics")), get (param::osc (i, "even")),
-                                get (param::osc (i, "specFilter")), get (param::osc (i, "harmonize")) };
+                                get (param::osc (i, "specFilter")), get (param::osc (i, "harmonize")),
+                                get (param::osc (i, "speed")), get (param::osc (i, "playback")) };
 
         for (int i = 0; i < numFilters; ++i)
             flt[(size_t) i] = { get (filter (i, "on")), get (filter (i, "type")), get (filter (i, "key")) };
@@ -115,6 +118,7 @@ namespace lumen
         for (auto& l : lfoState)
             l = { 0.0, rng.nextFloat() * 2.0f - 1.0f };
         offsets.fill (0.0f);
+        noteSamples = 0;
 
         updateEnvelopes();
         ampEnv.noteOn();
@@ -282,12 +286,30 @@ namespace lumen
             const double freq = baseHz * std::exp2 (semis / 12.0f);
             const auto mode = (spectral::Mode) (int) o.mode->load();
 
-            if (mode == spectral::Mode::Additive || o.spectral->load() > 0.5f)
+            if (mode != spectral::Mode::Wavetable || o.spectral->load() > 0.5f)
             {
                 spectral::Params sp;
                 sp.mode         = mode;
                 sp.table        = (int) o.table->load();
                 sp.position     = modulated (tgt::osc (i, tgt::OscPos));
+
+                if (mode == spectral::Mode::Resynth)
+                {
+                    // Playhead: start at Pos, move at Speed (0 = frozen), stop or loop at the end.
+                    sp.resynth = (*p.resynth)[(size_t) i].load (std::memory_order_acquire);
+                    if (sp.resynth != nullptr)
+                    {
+                        const double travelled = ((double) noteSamples / sampleRate) * o.speed->load() / sp.resynth->duration();
+                        const double start = sp.position;
+                        double pos = start + travelled;
+                        if (o.playback->load() > 0.5f)
+                            pos = start + std::fmod (travelled, juce::jmax (0.001, 1.0 - start));
+                        sp.position = (float) juce::jmin (1.0, pos);
+
+                        if (display.owner.load (std::memory_order_relaxed) == id)
+                            display.resynthPos[(size_t) i].store (sp.position, std::memory_order_relaxed);
+                    }
+                }
                 sp.harmonics    = o.harmonics->load();
                 sp.tilt         = modulated (tgt::osc (i, tgt::OscTilt));
                 sp.even         = o.even->load();
@@ -355,6 +377,8 @@ namespace lumen
             if (f1) processFilter (0, block, cutoffFor (0));
             if (f2) processFilter (1, block, cutoffFor (1));
         }
+
+        noteSamples += n;
 
         // ---- Amp envelope -------------------------------------------------------
         const float gain = 0.3f * velocity;
