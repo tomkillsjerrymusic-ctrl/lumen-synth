@@ -33,7 +33,10 @@ namespace lumen::theme
             case param::srcModEnv:    return juce::Colour (0xffe8d65c);
             case param::srcVelocity:  return juce::Colour (0xffff8a5c);
             case param::srcModWheel:  return juce::Colour (0xff8ad4ff);
-            default:                  return textDim;
+            default:
+                if (s >= param::srcMacro1 && s <= param::srcMacro8)
+                    return juce::Colour (0xff6ff0c4);   // mint: all macros
+                return textDim;
         }
     }
 

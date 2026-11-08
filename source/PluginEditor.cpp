@@ -6,23 +6,37 @@ LumenEditor::LumenEditor (LumenProcessor& p)
     : AudioProcessorEditor (&p),
       processor (p),
       matrix (p.apvts),
+      presetBar (p.getPresets()),
       keyboard (p.keyboardState, juce::MidiKeyboardComponent::horizontalKeyboard)
 {
     setLookAndFeel (&lnf);
     auto& s = processor.apvts;
     const auto& md = processor.getModDisplay();
 
+    addAndMakeVisible (presetBar);
+
     // ---- Tabs -----------------------------------------------------------------
-    for (auto* tab : { &mainTab, &matrixTab })
+    const char* tabNames[] = { "EASY", "MAIN", "FX", "MOD MATRIX" };
+    const char* tabIds[]   = { "easyTab", "mainTab", "fxTab", "matrixTab" };
+    for (int i = 0; i < numPages; ++i)
     {
-        tab->setClickingTogglesState (true);
-        tab->setRadioGroupId (1);
-        addAndMakeVisible (*tab);
+        auto& tab = tabs[(size_t) i];
+        tab.setButtonText (tabNames[i]);
+        tab.setComponentID (tabIds[i]);
+        tab.setClickingTogglesState (true);
+        tab.setRadioGroupId (1);
+        tab.onClick = [this, i] { showPage (i); };
+        addAndMakeVisible (tab);
     }
-    matrixTab.setComponentID ("matrixTab");
-    mainTab.onClick   = [this] { showPage (false); };
-    matrixTab.onClick = [this] { showPage (true); };
-    addAndMakeVisible (mainPage);
+    addChildComponent (mainPage);
+    addChildComponent (fxPage);
+
+    // ---- Macro chips (header, Main page only) -----------------------------------
+    for (int i = 0; i < param::numMacros; ++i)
+    {
+        macroChips.push_back (std::make_unique<DragChip> (param::srcMacro1 + i, "M" + juce::String (i + 1)));
+        addChildComponent (*macroChips.back());
+    }
 
     // ---- Hero display -----------------------------------------------------------
     hero = std::make_unique<HeroDisplay> (s, processor.getWavetables(), md);
@@ -37,7 +51,7 @@ LumenEditor::LumenEditor (LumenProcessor& p)
         for (auto* n : { "on", "table", "pos", "level", "pan", "oct", "semi", "fine", "unison", "detune" })
             ids.add (param::osc (i, n));
 
-        auto& sec = addSection (std::make_unique<ParamSection> ("Osc " + letter, theme::forOsc (i), s, matrix, md, ids, 11, "Osc " + letter + " "));
+        auto& sec = addSection (mainPage, std::make_unique<ParamSection> ("Osc " + letter, theme::forOsc (i), s, matrix, md, ids, 11, "Osc " + letter + " "));
         sec.onHeaderClicked = [this, i] { selectOsc (i); };
         oscRow.push_back (&sec);
 
@@ -46,8 +60,8 @@ LumenEditor::LumenEditor (LumenProcessor& p)
         for (auto* n : { "mode", "spectral", "harmonics", "tilt", "even", "stretch", "blur",
                          "specFilter", "specCut", "specRes", "harmonize", "harmMix" })
             spIds.add (param::osc (i, n));
-        spectralStrips.push_back (&addSection (std::make_unique<ParamSection> ("Osc " + letter + "  Spectral", theme::forOsc (i),
-                                                                             s, matrix, md, spIds, 8, "Osc " + letter + " ")));
+        spectralStrips.push_back (&addSection (mainPage, std::make_unique<ParamSection> ("Osc " + letter + "  Spectral", theme::forOsc (i),
+                                                                                       s, matrix, md, spIds, 8, "Osc " + letter + " ")));
     }
 
     // ---- Filters + global -----------------------------------------------------
@@ -57,10 +71,10 @@ LumenEditor::LumenEditor (LumenProcessor& p)
         for (auto* n : { "on", "type", "cutoff", "res", "drive", "env", "key" })
             ids.add (param::filter (i, n));
         const auto name = "Filter " + juce::String (i + 1);
-        filterRow.push_back (&addSection (std::make_unique<ParamSection> (name, theme::filter, s, matrix, md, ids, 8, name + " ")));
+        filterRow.push_back (&addSection (mainPage, std::make_unique<ParamSection> (name, theme::filter, s, matrix, md, ids, 8, name + " ")));
     }
     {
-        auto& global = addSection (std::make_unique<ParamSection> ("Global", theme::global, s, matrix, md,
+        auto& global = addSection (mainPage, std::make_unique<ParamSection> ("Global", theme::global, s, matrix, md,
             juce::StringArray { param::filterRouting, param::pitch, param::bendRange, param::masterGain }, 5, ""));
         addChip (global, param::srcModWheel, "MW");
         addChip (global, param::srcVelocity, "VEL");
@@ -77,7 +91,7 @@ LumenEditor::LumenEditor (LumenProcessor& p)
             ids.add (param::env (i, n));
 
         const auto colour = envSources[i] >= 0 ? theme::forSource (envSources[i]) : theme::env;
-        auto& sec = addSection (std::make_unique<ParamSection> (envTitles[i], colour, s, matrix, md, ids, 4, juce::String (envTitles[i]) + " "));
+        auto& sec = addSection (mainPage, std::make_unique<ParamSection> (envTitles[i], colour, s, matrix, md, ids, 4, juce::String (envTitles[i]) + " "));
         envDisplays.push_back (std::make_unique<EnvDisplay> (s, i, colour));
         sec.setDisplay (envDisplays.back().get(), 46);
         if (envSources[i] >= 0)
@@ -88,15 +102,35 @@ LumenEditor::LumenEditor (LumenProcessor& p)
     {
         const auto name = "LFO " + juce::String (i + 1);
         const int src = param::srcLfo1 + i;
-        auto& sec = addSection (std::make_unique<ParamSection> (name, theme::forSource (src), s, matrix, md,
-                                                               juce::StringArray { param::lfo (i, "shape"), param::lfo (i, "rate") }, 3, name + " "));
+        auto& sec = addSection (mainPage, std::make_unique<ParamSection> (name, theme::forSource (src), s, matrix, md,
+                                                                         juce::StringArray { param::lfo (i, "shape"), param::lfo (i, "rate") }, 3, name + " "));
         lfoDisplays.push_back (std::make_unique<LfoDisplay> (s, md, i, theme::forSource (src)));
         sec.setDisplay (lfoDisplays.back().get(), 46);
         addChip (sec, src, "LFO " + juce::String (i + 1));
         modRow.push_back (&sec);
     }
 
-    // ---- Matrix page ------------------------------------------------------------
+    // ---- FX page ------------------------------------------------------------------
+    {
+        using param::fx;
+        const juce::Colour fxColour (0xffffa07a), arpColour (0xff6ff0c4);
+        auto fxSection = [&] (const char* title, juce::StringArray ids, int columns, const char* prefix, juce::Colour c)
+        {
+            fxSections.push_back (&addSection (fxPage, std::make_unique<ParamSection> (title, c, s, matrix, md, ids, columns, prefix)));
+        };
+        fxSection ("Distortion", { fx ("Dist", "on"), fx ("Dist", "type"), fx ("Dist", "drive"), fx ("Dist", "mix") }, 5, "Distortion ", fxColour);
+        fxSection ("EQ", { fx ("Eq", "on"), fx ("Eq", "low"), fx ("Eq", "mid"), fx ("Eq", "midFreq"), fx ("Eq", "high") }, 5, "EQ ", fxColour);
+        fxSection ("Chorus", { fx ("Chorus", "on"), fx ("Chorus", "rate"), fx ("Chorus", "depth"), fx ("Chorus", "mix") }, 4, "Chorus ", fxColour);
+        fxSection ("Phaser", { fx ("Phaser", "on"), fx ("Phaser", "rate"), fx ("Phaser", "depth"), fx ("Phaser", "feedback"), fx ("Phaser", "mix") }, 5, "Phaser ", fxColour);
+        fxSection ("Delay", { fx ("Delay", "on"), fx ("Delay", "time"), fx ("Delay", "feedback"), fx ("Delay", "mix"), fx ("Delay", "pingpong") }, 6, "Delay ", fxColour);
+        fxSection ("Reverb", { fx ("Reverb", "on"), fx ("Reverb", "size"), fx ("Reverb", "damping"), fx ("Reverb", "width"), fx ("Reverb", "mix") }, 5, "Reverb ", fxColour);
+        fxSection ("Compressor", { fx ("Comp", "on"), fx ("Comp", "threshold"), fx ("Comp", "ratio"), fx ("Comp", "makeup") }, 4, "Compressor ", fxColour);
+        fxSection ("Arpeggiator", { param::arp ("on"), param::arp ("mode"), param::arp ("rate"), param::arp ("octaves"), param::arp ("gate") }, 7, "Arp ", arpColour);
+    }
+
+    // ---- Easy + Matrix pages --------------------------------------------------------
+    easyPage = std::make_unique<EasyPage> (s, processor.getWavetables(), matrix, md);
+    addChildComponent (*easyPage);
     matrixView = std::make_unique<MatrixView> (s, matrix);
     addChildComponent (*matrixView);
 
@@ -105,12 +139,12 @@ LumenEditor::LumenEditor (LumenProcessor& p)
     addAndMakeVisible (keyboard);
 
     selectOsc (0);
-    mainTab.setToggleState (true, juce::dontSendNotification);
 
     setResizable (true, true);
-    setResizeLimits (1040, 680, 1900, 1240);
+    setResizeLimits (1120, 700, 1900, 1240);
     setSize (1200, 780);
 
+    showPage (processor.lastEditorPage);
     startTimerHz (30);
 }
 
@@ -120,9 +154,9 @@ LumenEditor::~LumenEditor()
     setLookAndFeel (nullptr);
 }
 
-ParamSection& LumenEditor::addSection (std::unique_ptr<ParamSection> section)
+ParamSection& LumenEditor::addSection (juce::Component& page, std::unique_ptr<ParamSection> section)
 {
-    mainPage.addAndMakeVisible (*section);
+    page.addAndMakeVisible (*section);
     sections.push_back (std::move (section));
     return *sections.back();
 }
@@ -145,26 +179,38 @@ void LumenEditor::selectOsc (int index)
     }
 }
 
-void LumenEditor::showPage (bool showMatrix)
+void LumenEditor::showPage (int page)
 {
-    mainPage.setVisible (! showMatrix);
-    matrixView->setVisible (showMatrix);
+    page = juce::jlimit (0, numPages - 1, page);
+    currentPage = page;
+    processor.lastEditorPage = page;
+
+    tabs[(size_t) page].setToggleState (true, juce::dontSendNotification);
+    easyPage->setVisible (page == easy);
+    mainPage.setVisible (page == main);
+    fxPage.setVisible (page == effects);
+    matrixView->setVisible (page == matrixPage);
+    for (auto& c : macroChips)
+        c->setVisible (page == main);
 }
 
 void LumenEditor::timerCallback()
 {
-    if (mainPage.isVisible())
+    presetBar.refresh();
+
+    switch (currentPage)
     {
-        updateEnabledStates();
-        for (auto& sec : sections)
-            sec->refreshModulation();
-        hero->refresh();
-        for (auto& d : envDisplays) d->refresh();
-        for (auto& d : lfoDisplays) d->refresh();
-    }
-    else
-    {
-        matrixView->refresh();
+        case main:
+            updateEnabledStates();
+            for (auto& sec : sections)
+                sec->refreshModulation();
+            hero->refresh();
+            for (auto& d : envDisplays) d->refresh();
+            for (auto& d : lfoDisplays) d->refresh();
+            break;
+        case easy:       easyPage->refresh(); break;
+        case matrixPage: matrixView->refresh(); break;
+        default:         break;
     }
 }
 
@@ -195,33 +241,71 @@ void LumenEditor::paint (juce::Graphics& g)
     g.fillAll (theme::background);
 
     auto header = getLocalBounds().reduced (14, 0).removeFromTop (44);
-
     g.setColour (theme::oscA);
     g.setFont (juce::FontOptions (22.0f, juce::Font::bold));
     g.drawText ("LUMEN", header, juce::Justification::centredLeft);
 
     g.setColour (theme::textDim);
-    g.setFont (juce::FontOptions (12.0f));
-    g.drawText ("v" JucePlugin_VersionString "  |  M3 spectral engine", header, juce::Justification::centredRight);
+    g.setFont (juce::FontOptions (11.0f));
+    g.drawText ("v" JucePlugin_VersionString, header.withTrimmedLeft (90), juce::Justification::centredLeft);
 }
 
 void LumenEditor::resized()
 {
     auto area = getLocalBounds().reduced (10);
     auto header = area.removeFromTop (34);
-    auto tabs = header.withSizeKeepingCentre (240, 28);
-    mainTab.setBounds (tabs.removeFromLeft (110));
-    tabs.removeFromLeft (8);
-    matrixTab.setBounds (tabs);
+
+    header.removeFromLeft (140);   // logo + version
+    presetBar.setBounds (header.removeFromLeft (330).reduced (0, 3));
+    header.removeFromLeft (16);
+
+    auto tabArea = header.removeFromLeft (4 * 92 + 3 * 6);
+    for (auto& tab : tabs)
+    {
+        tab.setBounds (tabArea.removeFromLeft (92).reduced (0, 3));
+        tabArea.removeFromLeft (6);
+    }
+
+    // Macro chips, right-aligned
+    auto chipArea = header.reduced (0, 7);
+    for (int i = (int) macroChips.size() - 1; i >= 0; --i)
+    {
+        macroChips[(size_t) i]->setBounds (chipArea.removeFromRight (28));
+        chipArea.removeFromRight (3);
+    }
     area.removeFromTop (6);
 
     keyboard.setBounds (area.removeFromBottom (juce::jmax (56, getHeight() / 12)));
     area.removeFromBottom (8);
 
-    matrixView->setBounds (area);
+    easyPage->setBounds (area);
     mainPage.setBounds (area);
+    fxPage.setBounds (area);
+    matrixView->setBounds (area);
 
-    // ---- Main page layout (local coordinates) ----------------------------------
+    layoutMainPage();
+    layoutFxPage();
+}
+
+namespace
+{
+    void layoutRow (juce::Rectangle<int> row, const std::vector<ParamSection*>& items, const std::vector<int>& weights, int gap)
+    {
+        int sum = 0;
+        for (auto w : weights) sum += w;
+        const int width = row.getWidth() - gap * ((int) items.size() - 1);
+
+        for (size_t i = 0; i < items.size(); ++i)
+        {
+            const int w = (i + 1 == items.size()) ? row.getWidth() : width * weights[i] / sum;
+            items[i]->setBounds (row.removeFromLeft (w));
+            row.removeFromLeft (gap);
+        }
+    }
+}
+
+void LumenEditor::layoutMainPage()
+{
     auto page = mainPage.getLocalBounds();
     const int gap = 8;
     const int total = page.getHeight() - 2 * gap;
@@ -229,7 +313,7 @@ void LumenEditor::resized()
     auto middle = page.removeFromTop (total * 21 / 100); page.removeFromTop (gap);
     auto bottom = page;
 
-    // Top: oscillator strips (left) + hero (right)
+    // Top: oscillator strips (left) + hero and spectral strip (right)
     auto oscArea = top.removeFromLeft (top.getWidth() * 60 / 100);
     top.removeFromLeft (gap);
     hero->setBounds (top.removeFromTop (top.getHeight() * 55 / 100));
@@ -244,20 +328,20 @@ void LumenEditor::resized()
         oscArea.removeFromTop (gap);
     }
 
-    auto layoutRow = [gap] (juce::Rectangle<int> row, const std::vector<ParamSection*>& items, const std::vector<int>& weights)
+    layoutRow (middle, filterRow, { 8, 8, 5 }, gap);
+    layoutRow (bottom, modRow,    { 4, 4, 4, 3, 3 }, gap);
+}
+
+void LumenEditor::layoutFxPage()
+{
+    // 4 rows x 2: signal order left to right, top to bottom; arpeggiator last.
+    auto page = fxPage.getLocalBounds();
+    const int gap = 8;
+    const int rowH = (page.getHeight() - 3 * gap) / 4;
+    for (int row = 0; row < 4; ++row)
     {
-        int sum = 0;
-        for (auto w : weights) sum += w;
-        const int width = row.getWidth() - gap * ((int) items.size() - 1);
-
-        for (size_t i = 0; i < items.size(); ++i)
-        {
-            const int w = (i + 1 == items.size()) ? row.getWidth() : width * weights[i] / sum;
-            items[i]->setBounds (row.removeFromLeft (w));
-            row.removeFromLeft (gap);
-        }
-    };
-
-    layoutRow (middle, filterRow, { 8, 8, 5 });
-    layoutRow (bottom, modRow,    { 4, 4, 4, 3, 3 });
+        auto r = page.removeFromTop (rowH);
+        page.removeFromTop (gap);
+        layoutRow (r, { fxSections[(size_t) (row * 2)], fxSections[(size_t) (row * 2 + 1)] }, { 1, 1 }, gap);
+    }
 }

@@ -13,12 +13,21 @@ namespace lumen::param
     inline constexpr int numEnvs     = 3;   // 0 = amp, 1 = filter, 2 = mod
     inline constexpr int numLfos     = 2;
     inline constexpr int numModSlots = 16;
+    inline constexpr int numMacros   = 8;
 
     inline juce::String osc (int i, const char* name)    { return "osc" + juce::String::charToString ((juce::juce_wchar) ('A' + i)) + "_" + name; }
     inline juce::String filter (int i, const char* name) { return "flt" + juce::String (i + 1) + "_" + name; }
     inline juce::String env (int i, const char* name)    { return "env" + juce::String (i + 1) + "_" + name; }
     inline juce::String lfo (int i, const char* name)    { return "lfo" + juce::String (i + 1) + "_" + name; }
     inline juce::String mod (int slot, const char* name) { return "mod" + juce::String (slot + 1) + "_" + name; }
+    inline juce::String macro (int i)                    { return "macro" + juce::String (i + 1); }
+    inline juce::String fx (const char* unit, const char* name) { return juce::String ("fx") + unit + "_" + name; }
+    inline juce::String arp (const char* name)           { return juce::String ("arp_") + name; }
+
+    // Non-parameter state stored in the APVTS tree (saved with projects and presets).
+    inline juce::Identifier macroNameProperty (int i) { return juce::Identifier ("macroName" + juce::String (i + 1)); }
+    inline const juce::Identifier presetNameProperty     { "presetName" };
+    inline const juce::Identifier presetCategoryProperty { "presetCategory" };
 
     inline const juce::String masterGain    { "masterGain" };
     inline const juce::String filterRouting { "filterRouting" };
@@ -29,7 +38,8 @@ namespace lumen::param
     enum class LfoShape   { Sine, Triangle, Saw, Square, SampleHold };
 
     // ---- Modulation sources -------------------------------------------------
-    enum ModSource { srcNone, srcLfo1, srcLfo2, srcFilterEnv, srcModEnv, srcVelocity, srcModWheel, numModSources };
+    enum ModSource { srcNone, srcLfo1, srcLfo2, srcFilterEnv, srcModEnv, srcVelocity, srcModWheel,
+                     srcMacro1, srcMacro8 = srcMacro1 + numMacros - 1, numModSources };
     inline bool isBipolarSource (int s) { return s == srcLfo1 || s == srcLfo2; }
 
     // ---- Modulation targets (continuous parameters, fixed order) -------------
@@ -58,6 +68,14 @@ namespace lumen::param
     juce::StringArray lfoShapeNames();
     juce::StringArray modSourceNames();
     juce::StringArray modTargetChoices();
+
+    // FX and arpeggiator choices
+    juce::StringArray distTypeNames();
+    juce::StringArray delayTimeNames();
+    double delayTimeBeats (int index);
+    juce::StringArray arpModeNames();
+    juce::StringArray arpRateNames();
+    double arpRateBeats (int index);
 
     juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 }

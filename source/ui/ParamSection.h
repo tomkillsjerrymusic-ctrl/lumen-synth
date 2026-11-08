@@ -24,6 +24,7 @@ namespace lumen
         void addHeaderItem (juce::Component& item, int widthPx);
 
         void setSelected (bool shouldBeSelected);
+        void setMaxKnobSize (int px) { maxKnobSize = px; resized(); }
         std::function<void()> onHeaderClicked;
 
         void refreshModulation();
@@ -52,6 +53,7 @@ namespace lumen
         juce::Colour colour;
         int columns;
         bool selected = false;
+        int maxKnobSize = 80;
         juce::Component* display = nullptr;
         int displayHeight = 0;
         std::vector<std::unique_ptr<Control>> controls;

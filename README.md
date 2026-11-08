@@ -3,25 +3,30 @@
 A hybrid wavetable + additive synthesizer plug-in (VST3, Windows first).
 Every oscillator can switch between a **Wave** view and a **Spectral** (partials) view.
 
-Status: **M3 spectral engine**: 3 oscillators, each Wavetable or Additive, with a
-**Spectral** switch that turns any wavetable into partials; 2 filters, 3 envelopes, 2 LFOs,
-16-voice polyphony and a 16-slot mod matrix. See `research/` for the full design.
+Status: **v0.2 (M5)**: 3 oscillators (Wavetable or Additive, with a Spectral switch), 2 filters,
+3 envelopes, 2 LFOs, 8 macros, 16-slot mod matrix, effects rack, arpeggiator and 16 factory presets.
+See `research/` for the full design.
 
-- **Spectral tools** (per oscillator, panel under the hero display): additive harmonics / tilt /
-  even level, Spectral Filter (LP, HP, BP, Comb, Formant; tracks the note), **Stretch**
-  (inharmonic, bell-like partials), **Blur** (slow, smeared spectral motion), **Harmonize**
-  (octave and fifth layers).
-- **Drag-and-drop modulation:** drag a coloured source chip (LFO 1/2, FLT ENV, MOD ENV, VEL, MW)
-  onto any knob. A ring in the source colour shows the depth; a dot shows the live value.
+**Pages**
+- **Easy:** big spectrum / wavetable display and 8 macro knobs (double-click a name to rename).
+- **Main:** oscillators, spectral strip, filters, envelopes, LFOs. Drag a coloured source chip
+  (LFO 1/2, FLT ENV, MOD ENV, VEL, MW, or the M1-M8 macro chips in the header) onto any knob.
   **Alt+drag** a knob to change depth, **right-click** to list or remove its modulation.
-- **Hero display:** 3D wavetable view, or a live partials view with the spectral filter curve.
-- **Mod Matrix tab:** all 16 slots with source, target and bipolar amount.
+- **FX:** Distortion, EQ, Chorus, Phaser, Delay (tempo-synced, ping-pong), Reverb, Compressor,
+  and the Arpeggiator (Up / Down / Up-Down / Random / As Played, 1-4 octaves, gate).
+- **Mod Matrix:** all 16 slots with source, target and bipolar amount.
 
-How the spectral engine stays cheap: harmonic spectra are rebuilt every 128 samples (only when
-something changes) and baked into a band-limited wavetable with one inverse FFT, so unison still
-works. Stretched (inharmonic) spectra use a bank of up to 96 sine oscillators (no unison).
+**Presets:** use the bar in the header (`<` `>`, click the name for the list, **Save** for your
+own). User presets are stored in `%APPDATA%\Lumen\Presets`. The factory presets are also the
+plug-in's host programs.
 
-![Lumen M3](research/lumen-m3-screenshot.png)
+**Spectral tools** (per oscillator): additive harmonics / tilt / even level, Spectral Filter
+(LP, HP, BP, Comb, Formant; tracks the note), Stretch (bell-like partials), Blur (slow, smeared
+spectral motion), Harmonize (octave and fifth layers). Harmonic spectra are baked into a
+band-limited wavetable with one inverse FFT (only when something changes), so unison stays cheap;
+stretched spectra use a shared bank of 96 sine oscillators.
+
+![Lumen main page](research/lumen-m5-main.png)
 
 ## Build (Windows)
 
@@ -39,7 +44,7 @@ Tests (offline render + sanity checks, writes `build/render-test.wav`):
 build/LumenRenderTest_artefacts/Release/LumenRenderTest.exe
 ```
 
-Off-screen UI screenshot (demo modulation, a held note): `LumenRenderTest.exe --screenshot out.png [--matrix]`
+Off-screen UI screenshot: `LumenRenderTest.exe --screenshot out.png [page 0-3] ["Factory Preset Name"]`
 
 Plug-in validation: download [pluginval](https://github.com/Tracktion/pluginval) into `tools/pluginval/`, then
 `tools/pluginval/pluginval.exe --strictness-level 5 --validate build/Lumen_artefacts/Release/VST3/Lumen.vst3`
@@ -57,7 +62,7 @@ Outputs:
 | M2 ✅ | Drag-and-drop modulation, mod rings on knobs, hero display, mod matrix |
 | M3 ✅ | Additive oscillator, Wave ⇄ Spectral toggle, spectral strip |
 | M4 | Audio resynthesis |
-| M5 | FX rack, arpeggiator, Easy page, presets |
+| M5 ✅ | FX rack, arpeggiator, Easy page, macros, presets |
 | M6 | Beta: pluginval, CPU tuning, installer |
 
 ## License

@@ -41,6 +41,9 @@ namespace lumen
             jassert (targetParam[(size_t) t] != nullptr);
         }
 
+        for (int i = 0; i < numMacros; ++i)
+            macros[(size_t) i] = get (macro (i));
+
         routing   = get (filterRouting);
         bendRange = get (param::bendRange);
     }
@@ -193,6 +196,8 @@ namespace lumen
         }
         sources[srcVelocity] = velocity;
         sources[srcModWheel] = display.modWheel.load (std::memory_order_relaxed);
+        for (int i = 0; i < numMacros; ++i)
+            sources[(size_t) (srcMacro1 + i)] = p.macros[(size_t) i]->load (std::memory_order_relaxed);
 
         // Matrix
         offsets.fill (0.0f);

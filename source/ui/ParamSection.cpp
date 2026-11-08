@@ -29,7 +29,8 @@ namespace lumen
                 { "Resonance", "Res" }, { "Env Amount", "Env" }, { "Key Track", "Key" },
                 { "Bend Range", "Bend" }, { "Filter Routing", "Routing" }, { "Position", "Pos" },
                 { "Spec Filter", "Filter" }, { "Spec Cutoff", "Cutoff" }, { "Spec Res", "Res" },
-                { "Harm Mix", "Mix" }, { "Harmonics", "Harm" }
+                { "Harm Mix", "Mix" }, { "Harmonics", "Harm" },
+                { "Ping-Pong", "Ping" }, { "Threshold", "Thresh" }
             };
             if (auto it = shortNames.find (name); it != shortNames.end())
                 name = it->second;
@@ -186,21 +187,25 @@ namespace lumen
             auto cell = juce::Rectangle<int> (area.getX() + slots[i].x * cellW, area.getY() + slots[i].y * cellH,
                                               cellW * span, cellH).reduced (3, 1);
 
-            c.label.setBounds (cell.removeFromTop (15));
-
+            // Control size, then label + control centred together as one group.
+            constexpr int labelH = 15;
+            const int avail = cell.getHeight() - labelH;
+            juce::Point<int> size;
             if (c.knob != nullptr)
             {
-                const int size = juce::jmin (cell.getWidth(), cell.getHeight());
-                c.component->setBounds (cell.withSizeKeepingCentre (size, size));
+                const int s = juce::jmin (cell.getWidth(), avail, maxKnobSize);
+                size = { s, s };
             }
             else if (dynamic_cast<juce::ComboBox*> (c.component.get()) != nullptr)
-            {
-                c.component->setBounds (cell.withSizeKeepingCentre (cell.getWidth(), juce::jmin (24, cell.getHeight())));
-            }
+                size = { cell.getWidth(), juce::jmin (24, avail) };
             else
-            {
-                c.component->setBounds (cell.withSizeKeepingCentre (juce::jmin (28, cell.getWidth()), juce::jmin (24, cell.getHeight())));
-            }
+                size = { juce::jmin (28, cell.getWidth()), juce::jmin (24, avail) };
+
+            // Align all controls in a row to the same centre line as the knobs.
+            const int groupH = labelH + juce::jmin (cellW - 6, avail, maxKnobSize);   // one column: same for every control
+            auto group = cell.withSizeKeepingCentre (cell.getWidth(), groupH);
+            c.label.setBounds (group.removeFromTop (labelH));
+            c.component->setBounds (group.withSizeKeepingCentre (size.x, size.y));
         }
     }
 }

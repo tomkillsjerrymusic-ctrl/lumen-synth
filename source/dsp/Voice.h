@@ -32,6 +32,7 @@ namespace lumen
         std::array<P, param::tgt::count> targetRaw;
         std::array<juce::RangedAudioParameter*, param::tgt::count> targetParam;
 
+        std::array<P, param::numMacros> macros;
         P routing, bendRange;
 
         explicit VoiceParams (juce::AudioProcessorValueTreeState& state);

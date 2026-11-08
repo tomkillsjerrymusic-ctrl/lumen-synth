@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(Lumen VERSION 0.1.0 LANGUAGES C CXX)
+project(Lumen VERSION 0.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -32,14 +32,20 @@ juce_add_plugin(Lumen
 )
 
 set(LUMEN_SOURCES
+    source/FactoryPresets.cpp
     source/Parameters.cpp
+    source/PresetManager.cpp
     source/PluginProcessor.cpp
     source/PluginEditor.cpp
+    source/dsp/Arpeggiator.cpp
+    source/dsp/FxChain.cpp
     source/dsp/Spectral.cpp
     source/dsp/SpectralOscillator.cpp
     source/dsp/Voice.cpp
     source/dsp/Wavetable.cpp
     source/ui/Displays.cpp
+    source/ui/EasyPage.cpp
+    source/ui/PresetBar.cpp
     source/ui/MatrixView.cpp
     source/ui/ModKnob.cpp
     source/ui/ModMatrix.cpp

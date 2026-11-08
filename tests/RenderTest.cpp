@@ -55,7 +55,7 @@ namespace
 }
 
 // Draws the editor off-screen with a few demo modulations while a note plays.
-static int screenshot (const juce::File& file, bool matrixPage)
+static int screenshot (const juce::File& file, int page, const juce::String& preset)
 {
     LumenProcessor proc;
     using namespace lumen::param;
@@ -91,11 +91,23 @@ static int screenshot (const juce::File& file, bool matrixPage)
         proc.processBlock (buf, midi);
     }
 
+    if (preset.isNotEmpty())
+    {
+        auto& pm = proc.getPresets();
+        for (int i = 0; i < pm.getNumFactoryPresets(); ++i)
+            if (pm.getFactoryName (i) == preset)
+                pm.loadFactory (i);
+        for (int b = 0; b < 40; ++b)
+        {
+            juce::MidiBuffer midi;
+            if (b == 0) midi.addEvent (juce::MidiMessage::noteOn (1, 57, 0.9f), 0);
+            proc.processBlock (buf, midi);
+        }
+    }
+
+    proc.lastEditorPage = page;
     std::unique_ptr<juce::AudioProcessorEditor> editor (proc.createEditor());
     editor->setSize (1200, 780);
-    if (matrixPage)
-        if (auto* tab = dynamic_cast<juce::Button*> (editor->findChildWithID ("matrixTab")))
-            tab->triggerClick();
     juce::MessageManager::getInstance()->runDispatchLoopUntil (300);   // let UI timers run
 
     const auto image = editor->createComponentSnapshot (editor->getLocalBounds(), true, 2.0f);
@@ -111,9 +123,11 @@ int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juce;
 
+    // --screenshot out.png [page 0..3: easy, main, fx, matrix] [factory preset name]
     if (argc >= 3 && juce::String (argv[1]) == "--screenshot")
         return screenshot (juce::File::getCurrentWorkingDirectory().getChildFile (argv[2]),
-                           argc >= 4 && juce::String (argv[3]) == "--matrix");
+                           argc >= 4 ? juce::String (argv[3]).getIntValue() : 1,
+                           argc >= 5 ? juce::String (argv[4]) : juce::String());
 
     constexpr double sr = 48000.0;
     constexpr int block = 256;
@@ -410,6 +424,114 @@ int main (int argc, char** argv)
         const double hz = crossings / 2.0 / seconds;
         std::cout << "Pitch +12 on A3: measured " << hz << " Hz\n";
         check (std::abs (hz - 440.0) < 5.0, "global pitch: +12 semitones = 440 Hz");
+    }
+
+    // 7) Arpeggiator: 120 bpm, 1/16 = 8 steps per second; Up mode cycles through the chord.
+    {
+        lumen::Arpeggiator arp;
+        arp.prepare (sr);
+        lumen::Arpeggiator::Settings s;
+        s.on = true; s.mode = 0; s.stepBeats = 0.25; s.octaves = 2; s.gate = 0.5f;
+
+        std::vector<int> notes;
+        int offs = 0;
+        const int blocks = (int) sr / block;   // 1 second
+        for (int b = 0; b < blocks; ++b)
+        {
+            juce::MidiBuffer midi;
+            if (b == 0)
+                for (int n : { 64, 60, 67 })
+                    midi.addEvent (juce::MidiMessage::noteOn (1, n, (juce::uint8) 100), 0);
+            arp.process (midi, block, 120.0, s);
+            for (const auto meta : midi)
+            {
+                if (meta.getMessage().isNoteOn())  notes.push_back (meta.getMessage().getNoteNumber());
+                if (meta.getMessage().isNoteOff()) ++offs;
+            }
+        }
+        juce::String seq;
+        for (auto n : notes) seq << n << " ";
+        std::cout << "Arp (Up, 2 oct, 1/16 @120): " << seq << "\n";
+        check (notes.size() >= 7 && notes.size() <= 9, "arp: 8 steps per second at 120 bpm 1/16");
+        const std::vector<int> expected { 60, 64, 67, 72, 76, 79, 60, 64 };
+        check (notes.size() >= 8 && std::equal (expected.begin(), expected.end(), notes.begin()), "arp: Up over 2 octaves in order");
+        check (offs >= (int) notes.size() - 1, "arp: every step is released (gate)");
+    }
+
+    // 8) Effects: each unit on its own stays finite and bounded; delay and reverb leave a tail.
+    {
+        using namespace lumen::param;
+        const char* units[] = { "Dist", "Eq", "Chorus", "Phaser", "Delay", "Reverb", "Comp" };
+        for (auto* unit : units)
+        {
+            LumenProcessor proc;
+            setParam (proc, fx (unit, "on"), 1.0f);
+            juce::AudioBuffer<float> out (2, (int) (sr * 2.5));
+            auto r = render (proc, out, sr, block);
+            check (r.finite && r.rms > 0.005 && r.peak < 1.5f, juce::String ("fx ") + unit + ": finite, audible, bounded");
+        }
+
+        auto tail = [&] (const char* unit)
+        {
+            LumenProcessor proc;
+            if (unit != nullptr) setParam (proc, fx (unit, "on"), 1.0f);
+            setParam (proc, env (0, "release"), 0.01f);
+            juce::AudioBuffer<float> out (2, (int) (sr * 2.5));
+            render (proc, out, sr, block);
+            return out.getRMSLevel (0, (int) (sr * 1.6), (int) (sr * 0.5));   // 0.1 s after release
+        };
+        const float dry = tail (nullptr), delay = tail ("Delay"), reverb = tail ("Reverb");
+        std::cout << "Tail rms after release: dry " << dry << ", delay " << delay << ", reverb " << reverb << "\n";
+        check (delay > dry * 10.0f + 1.0e-5f, "fx delay: repeats after the note ends");
+        check (reverb > dry * 10.0f + 1.0e-5f, "fx reverb: tail after the note ends");
+    }
+
+    // 9) Factory presets: every parameter id and mod target exists, each renders cleanly.
+    {
+        LumenProcessor probe;
+        int badIds = 0, badTargets = 0;
+        for (const auto& preset : lumen::factoryPresets())
+            for (const auto& [id, value] : preset.values)
+            {
+                if (probe.apvts.getParameter (id) == nullptr) { ++badIds; std::cout << "    unknown id in " << preset.name << ": " << id << "\n"; }
+                if (id.endsWith ("_tgt") && value < 1.0f)     { ++badTargets; std::cout << "    no target in " << preset.name << ": " << id << "\n"; }
+            }
+        check (badIds == 0, "presets: all parameter ids exist");
+        check (badTargets == 0, "presets: all modulation targets resolve");
+
+        int clean = 0;
+        const int count = probe.getPresets().getNumFactoryPresets();
+        for (int i = 0; i < count; ++i)
+        {
+            LumenProcessor proc;
+            proc.getPresets().loadFactory (i);
+            juce::AudioBuffer<float> out (2, (int) (sr * 2.5));
+            auto r = render (proc, out, sr, block);
+            const bool ok = r.finite && r.rms > 0.003 && r.peak < 1.2f;
+            std::cout << "    " << (ok ? "ok  " : "BAD ") << proc.getPresets().getCurrentName()
+                      << ": peak " << juce::String (r.peak, 3) << ", rms " << juce::String (r.rms, 4) << "\n";
+            clean += ok ? 1 : 0;
+        }
+        check (clean == count, "presets: all " + juce::String (count) + " factory presets render cleanly");
+    }
+
+    // 10) State round trip (projects / user presets)
+    {
+        using namespace lumen::param;
+        LumenProcessor a;
+        a.getPresets().loadFactory (5);
+        setParam (a, osc (1, "detune"), 0.77f);
+        a.apvts.state.setProperty (macroNameProperty (2), "My Macro", nullptr);
+        juce::MemoryBlock blob;
+        a.getStateInformation (blob);
+
+        LumenProcessor b;
+        b.setStateInformation (blob.getData(), (int) blob.getSize());
+        const float detune = b.apvts.getRawParameterValue (osc (1, "detune"))->load();
+        check (std::abs (detune - 0.77f) < 0.001f
+               && b.apvts.state.getProperty (macroNameProperty (2)).toString() == "My Macro"
+               && b.getPresets().getCurrentName() == a.getPresets().getCurrentName(),
+               "state: parameters, macro names and preset name survive save/load");
     }
 
     std::cout << (failures == 0 ? "ALL PASSED\n" : "FAILURES\n");

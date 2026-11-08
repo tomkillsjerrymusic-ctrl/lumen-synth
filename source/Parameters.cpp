@@ -6,7 +6,28 @@ namespace lumen::param
 {
     juce::StringArray filterTypeNames() { return { "LP 12", "HP 12", "BP 12", "LP 24", "HP 24" }; }
     juce::StringArray lfoShapeNames()   { return { "Sine", "Triangle", "Saw", "Square", "S&H" }; }
-    juce::StringArray modSourceNames()  { return { "None", "LFO 1", "LFO 2", "Filter Env", "Mod Env", "Velocity", "Mod Wheel" }; }
+    juce::StringArray modSourceNames()
+    {
+        juce::StringArray s { "None", "LFO 1", "LFO 2", "Filter Env", "Mod Env", "Velocity", "Mod Wheel" };
+        for (int i = 0; i < numMacros; ++i)
+            s.add ("Macro " + juce::String (i + 1));
+        return s;
+    }
+
+    juce::StringArray distTypeNames()  { return { "Soft", "Hard", "Fold" }; }
+    juce::StringArray delayTimeNames() { return { "1/32", "1/16", "1/16 D", "1/8", "1/8 D", "1/4", "1/4 D", "1/2" }; }
+    double delayTimeBeats (int i)
+    {
+        static const double beats[] = { 0.125, 0.25, 0.375, 0.5, 0.75, 1.0, 1.5, 2.0 };
+        return beats[juce::jlimit (0, 7, i)];
+    }
+    juce::StringArray arpModeNames()   { return { "Up", "Down", "Up/Down", "Random", "As Played" }; }
+    juce::StringArray arpRateNames()   { return { "1/4", "1/8", "1/8 T", "1/16", "1/16 T", "1/32" }; }
+    double arpRateBeats (int i)
+    {
+        static const double beats[] = { 1.0, 0.5, 1.0 / 3.0, 0.25, 1.0 / 6.0, 0.125 };
+        return beats[juce::jlimit (0, 5, i)];
+    }
 
     const std::vector<ModTarget>& modTargets()
     {
@@ -159,6 +180,75 @@ namespace lumen::param
                 g->addChild (std::make_unique<AudioParameterChoice> (pid (mod (s, "tgt")), n + "Target", targets, 0));
                 g->addChild (std::make_unique<AudioParameterFloat>  (pid (mod (s, "amt")), n + "Amount", NormalisableRange<float> (-1.0f, 1.0f), 0.0f));
             }
+            layout.add (std::move (g));
+        }
+
+        // ---- Macros -----------------------------------------------------------
+        {
+            auto g = std::make_unique<Group> ("macros", "Macros", "|");
+            for (int i = 0; i < numMacros; ++i)
+                g->addChild (std::make_unique<AudioParameterFloat> (pid (macro (i)), "Macro " + String (i + 1), NormalisableRange<float> (0.0f, 1.0f), 0.0f));
+            layout.add (std::move (g));
+        }
+
+        // ---- Effects ----------------------------------------------------------
+        {
+            const NormalisableRange<float> unit (0.0f, 1.0f);
+            const NormalisableRange<float> rate (0.05f, 5.0f, 0.0f, 0.4f);
+            const NormalisableRange<float> eqGain (-12.0f, 12.0f);
+            auto dB = AudioParameterFloatAttributes().withLabel ("dB");
+            auto hz = AudioParameterFloatAttributes().withLabel ("Hz");
+            auto g = std::make_unique<Group> ("fx", "Effects", "|");
+
+            g->addChild (std::make_unique<AudioParameterBool>   (pid (fx ("Dist", "on")),    "Distortion On", false));
+            g->addChild (std::make_unique<AudioParameterChoice> (pid (fx ("Dist", "type")),  "Distortion Type", distTypeNames(), 0));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (fx ("Dist", "drive")), "Distortion Drive", unit, 0.3f));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (fx ("Dist", "mix")),   "Distortion Mix", unit, 1.0f));
+
+            g->addChild (std::make_unique<AudioParameterBool>   (pid (fx ("Eq", "on")),      "EQ On", false));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (fx ("Eq", "low")),     "EQ Low", eqGain, 0.0f, dB));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (fx ("Eq", "mid")),     "EQ Mid", eqGain, 0.0f, dB));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (fx ("Eq", "midFreq")), "EQ Mid Freq", NormalisableRange<float> (200.0f, 8000.0f, 0.0f, 0.3f), 1000.0f, hz));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (fx ("Eq", "high")),    "EQ High", eqGain, 0.0f, dB));
+
+            g->addChild (std::make_unique<AudioParameterBool>   (pid (fx ("Chorus", "on")),    "Chorus On", false));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (fx ("Chorus", "rate")),  "Chorus Rate", rate, 0.6f, hz));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (fx ("Chorus", "depth")), "Chorus Depth", unit, 0.4f));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (fx ("Chorus", "mix")),   "Chorus Mix", unit, 0.5f));
+
+            g->addChild (std::make_unique<AudioParameterBool>   (pid (fx ("Phaser", "on")),       "Phaser On", false));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (fx ("Phaser", "rate")),     "Phaser Rate", rate, 0.3f, hz));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (fx ("Phaser", "depth")),    "Phaser Depth", unit, 0.6f));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (fx ("Phaser", "feedback")), "Phaser Feedback", NormalisableRange<float> (-0.9f, 0.9f), 0.3f));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (fx ("Phaser", "mix")),      "Phaser Mix", unit, 0.5f));
+
+            g->addChild (std::make_unique<AudioParameterBool>   (pid (fx ("Delay", "on")),       "Delay On", false));
+            g->addChild (std::make_unique<AudioParameterChoice> (pid (fx ("Delay", "time")),     "Delay Time", delayTimeNames(), 4));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (fx ("Delay", "feedback")), "Delay Feedback", NormalisableRange<float> (0.0f, 0.95f), 0.35f));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (fx ("Delay", "mix")),      "Delay Mix", unit, 0.25f));
+            g->addChild (std::make_unique<AudioParameterBool>   (pid (fx ("Delay", "pingpong")), "Delay Ping-Pong", true));
+
+            g->addChild (std::make_unique<AudioParameterBool>   (pid (fx ("Reverb", "on")),      "Reverb On", false));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (fx ("Reverb", "size")),    "Reverb Size", unit, 0.6f));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (fx ("Reverb", "damping")), "Reverb Damping", unit, 0.4f));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (fx ("Reverb", "width")),   "Reverb Width", unit, 1.0f));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (fx ("Reverb", "mix")),     "Reverb Mix", unit, 0.25f));
+
+            g->addChild (std::make_unique<AudioParameterBool>   (pid (fx ("Comp", "on")),        "Compressor On", false));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (fx ("Comp", "threshold")), "Compressor Threshold", NormalisableRange<float> (-40.0f, 0.0f), -12.0f, dB));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (fx ("Comp", "ratio")),     "Compressor Ratio", NormalisableRange<float> (1.0f, 20.0f, 0.0f, 0.5f), 4.0f));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (fx ("Comp", "makeup")),    "Compressor Makeup", NormalisableRange<float> (0.0f, 24.0f), 0.0f, dB));
+            layout.add (std::move (g));
+        }
+
+        // ---- Arpeggiator ------------------------------------------------------
+        {
+            auto g = std::make_unique<Group> ("arp", "Arpeggiator", "|");
+            g->addChild (std::make_unique<AudioParameterBool>   (pid (arp ("on")),      "Arp On", false));
+            g->addChild (std::make_unique<AudioParameterChoice> (pid (arp ("mode")),    "Arp Mode", arpModeNames(), 0));
+            g->addChild (std::make_unique<AudioParameterChoice> (pid (arp ("rate")),    "Arp Rate", arpRateNames(), 3));
+            g->addChild (std::make_unique<AudioParameterInt>    (pid (arp ("octaves")), "Arp Octaves", 1, 4, 1));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (arp ("gate")),    "Arp Gate", NormalisableRange<float> (0.05f, 1.0f), 0.6f));
             layout.add (std::move (g));
         }
 
