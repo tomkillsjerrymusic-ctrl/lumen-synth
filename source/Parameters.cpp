@@ -6,6 +6,13 @@ namespace lumen::param
 {
     juce::StringArray filterTypeNames() { return { "LP 12", "HP 12", "BP 12", "LP 24", "HP 24" }; }
     juce::StringArray lfoShapeNames()   { return { "Sine", "Triangle", "Saw", "Square", "S&H" }; }
+    juce::StringArray lfoDivisionNames() { return { "4 bars", "2 bars", "1 bar", "1/2", "1/4", "1/8", "1/16", "1/4 T", "1/8 T", "1/16 T", "1/4 D", "1/8 D" }; }
+    double lfoDivisionBeats (int i)
+    {
+        static const double beats[] = { 16.0, 8.0, 4.0, 2.0, 1.0, 0.5, 0.25, 2.0 / 3.0, 1.0 / 3.0, 1.0 / 6.0, 1.5, 0.75 };
+        return beats[juce::jlimit (0, 11, i)];
+    }
+
     juce::StringArray modSourceNames()
     {
         juce::StringArray s { "None", "LFO 1", "LFO 2", "Filter Env", "Mod Env", "Velocity", "Mod Wheel" };
@@ -126,6 +133,9 @@ namespace lumen::param
                                                                  NormalisableRange<float> (0.0f, 4.0f, 0.0f, 0.5f), 1.0f,
                                                                  AudioParameterFloatAttributes().withLabel ("x")));
             g->addChild (std::make_unique<AudioParameterChoice> (pid (osc (i, "playback")),  n + "Playback", StringArray { "Once", "Loop" }, 0));
+
+            // Unison stereo width (v0.5); 0.7 was the fixed value before.
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (osc (i, "width")),     n + "Width", unit, 0.7f));
             layout.add (std::move (g));
         }
 
@@ -171,6 +181,9 @@ namespace lumen::param
             g->addChild (std::make_unique<AudioParameterFloat>  (pid (lfo (i, "rate")),  n + "Rate",
                                                                  NormalisableRange<float> (0.01f, 20.0f, 0.0f, 0.3f), 2.0f,
                                                                  AudioParameterFloatAttributes().withLabel ("Hz")));
+            // Tempo sync (v0.5)
+            g->addChild (std::make_unique<AudioParameterBool>   (pid (lfo (i, "sync")),     n + "Sync", false));
+            g->addChild (std::make_unique<AudioParameterChoice> (pid (lfo (i, "division")), n + "Division", lfoDivisionNames(), 4));
             layout.add (std::move (g));
         }
 
@@ -267,6 +280,10 @@ namespace lumen::param
         g->addChild (std::make_unique<AudioParameterFloat>  (pid (masterGain), "Master",
                                                              NormalisableRange<float> (-60.0f, 6.0f, 0.1f), -6.0f,
                                                              AudioParameterFloatAttributes().withLabel ("dB")));
+        // Performance (v0.5)
+        g->addChild (std::make_unique<AudioParameterChoice> (pid (voiceMode), "Voice Mode", StringArray { "Poly", "Mono", "Legato" }, 0));
+        g->addChild (std::make_unique<AudioParameterFloat>  (pid (glide), "Glide", NormalisableRange<float> (0.0f, 2.0f, 0.0f, 0.4f), 0.0f,
+                                                             AudioParameterFloatAttributes().withLabel ("s")));
         layout.add (std::move (g));
 
         return layout;

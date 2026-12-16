@@ -113,7 +113,43 @@ namespace lumen
 
     juce::Rectangle<float> HeroDisplay::loadButtonBounds() const
     {
+        if (compact)
+            return { (float) getWidth() - 62.0f, 4.0f, 56.0f, 16.0f };
         return { tabBounds (0).getX() - 128.0f, 10.0f, 118.0f, 22.0f };
+    }
+
+    juce::Rectangle<float> HeroDisplay::innerBounds() const
+    {
+        const auto bounds = getLocalBounds().toFloat();
+        return compact ? bounds.reduced (10.0f, 6.0f).withTrimmedTop (18.0f)
+                       : bounds.reduced (20.0f, 16.0f).withTrimmedTop (30.0f);
+    }
+
+    void HeroDisplay::mouseDown (const juce::MouseEvent& e)
+    {
+        draggingPos = false;
+        if (! compact || (resynthView && loadButtonBounds().contains (e.position)))
+            return;
+        if (lastSpectral.mode == spectral::Mode::Additive || (resynthView && resynthData == nullptr))
+            return;
+
+        auto* prm = state.getParameter (param::osc (osc, "pos"));
+        draggingPos = true;
+        dragStartNorm = prm->getValue();
+        prm->beginChangeGesture();
+        mouseDrag (e);
+    }
+
+    void HeroDisplay::mouseDrag (const juce::MouseEvent& e)
+    {
+        if (! draggingPos)
+            return;
+        auto* prm = state.getParameter (param::osc (osc, "pos"));
+        const auto inner = innerBounds();
+        // Samples: click where to start. Wavetables: drag up / down through the frames.
+        const float norm = resynthView ? (e.position.x - inner.getX()) / inner.getWidth()
+                                       : dragStartNorm - (float) e.getDistanceFromDragStartY() / 150.0f;
+        prm->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, norm));
     }
 
     bool HeroDisplay::isInterestedInFileDrag (const juce::StringArray& files)
@@ -153,11 +189,20 @@ namespace lumen
 
     void HeroDisplay::mouseUp (const juce::MouseEvent& e)
     {
-        if (loadButtonBounds().contains (e.position))
+        if (draggingPos)
+        {
+            draggingPos = false;
+            state.getParameter (param::osc (osc, "pos"))->endChangeGesture();
+            return;
+        }
+
+        if ((resynthView || ! compact) && loadButtonBounds().contains (e.position))
         {
             chooseFile();
             return;
         }
+        if (compact)
+            return;
 
         for (int i = 0; i < param::numOscs; ++i)
             if (tabBounds (i).contains (e.position))
@@ -176,26 +221,30 @@ namespace lumen
         const auto& wt = bank.get ((int) table);
 
         // Background with a subtle glow in the oscillator colour
-        g.setColour (theme::panel);
-        g.fillRoundedRectangle (bounds.reduced (1.0f), 8.0f);
+        const float radius = compact ? 6.0f : 8.0f;
+        g.setColour (compact ? theme::well : theme::panel);
+        g.fillRoundedRectangle (bounds.reduced (1.0f), radius);
         g.setGradientFill (juce::ColourGradient (base.withAlpha (0.10f), bounds.getCentreX(), bounds.getBottom(),
                                                  juce::Colours::transparentBlack, bounds.getCentreX(), bounds.getY(), false));
-        g.fillRoundedRectangle (bounds.reduced (1.0f), 8.0f);
+        g.fillRoundedRectangle (bounds.reduced (1.0f), radius);
         g.setColour (theme::panelEdge);
-        g.drawRoundedRectangle (bounds.reduced (1.0f), 8.0f, 1.0f);
+        g.drawRoundedRectangle (bounds.reduced (1.0f), radius, 1.0f);
 
         // Title
-        g.setColour (colour);
-        g.setFont (juce::FontOptions (15.0f, juce::Font::bold));
-        g.drawText ("OSC " + juce::String::charToString ((juce::juce_wchar) ('A' + osc)), bounds.reduced (14.0f, 10.0f).removeFromTop (22.0f),
-                    juce::Justification::centredLeft);
+        if (! compact)
+        {
+            g.setColour (colour);
+            g.setFont (juce::FontOptions (15.0f, juce::Font::bold));
+            g.drawText ("OSC " + juce::String::charToString ((juce::juce_wchar) ('A' + osc)), bounds.reduced (14.0f, 10.0f).removeFromTop (22.0f),
+                        juce::Justification::centredLeft);
+        }
         g.setColour (theme::textDim);
-        g.setFont (juce::FontOptions (12.0f));
+        g.setFont (juce::FontOptions (compact ? 11.0f : 12.0f));
         juce::String info;
         if (resynthView)
         {
             if (resynthData == nullptr)
-                info = "RESYNTH  |  no sample: drop an audio file here or click Load";
+                info = compact ? "no sample loaded" : "RESYNTH  |  no sample: drop an audio file here or click Load";
             else
                 info = resynthData->name + "  |  "
                      + (resynthData->pitched ? "root " + juce::MidiMessage::getMidiNoteName (resynthData->rootNote(), true, true, 4)
@@ -203,18 +252,20 @@ namespace lumen
                      + "  |  " + juce::String (resynthData->duration(), 1) + " s";
         }
         else if (spectralView && lastSpectral.mode == spectral::Mode::Additive)
-            info = "SPECTRAL  |  Additive, " + juce::String (juce::roundToInt (lastSpectral.harmonics)) + " harmonics";
+            info = juce::String (compact ? "" : "SPECTRAL  |  ") + "Additive, " + juce::String (juce::roundToInt (lastSpectral.harmonics)) + " harmonics";
         else
-            info = juce::String (spectralView ? "SPECTRAL  |  " : "") + wt.getName() + "   frame "
+            info = juce::String (spectralView && ! compact ? "SPECTRAL  |  " : "") + wt.getName() + "   frame "
                  + juce::String (juce::roundToInt (livePos * (float) (wt.getNumFrames() - 1)) + 1) + " / " + juce::String (wt.getNumFrames());
         if (! active)
             info += "   (off)";
-        auto infoArea = bounds.reduced (14.0f, 10.0f).removeFromTop (22.0f).withTrimmedLeft (64.0f);
-        infoArea.setRight ((resynthView ? loadButtonBounds().getX() : tabBounds (0).getX()) - 10.0f);
+        auto infoArea = compact ? bounds.reduced (10.0f, 4.0f).removeFromTop (16.0f)
+                                : bounds.reduced (14.0f, 10.0f).removeFromTop (22.0f).withTrimmedLeft (64.0f);
+        if (resynthView)   infoArea.setRight (loadButtonBounds().getX() - 6.0f);
+        else if (! compact) infoArea.setRight (tabBounds (0).getX() - 10.0f);
         g.drawFittedText (info, infoArea.toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
 
         // Tabs
-        for (int i = 0; i < param::numOscs; ++i)
+        for (int i = 0; i < (compact ? 0 : param::numOscs); ++i)
         {
             const auto r = tabBounds (i);
             const auto c = theme::forOsc (i);
@@ -235,11 +286,11 @@ namespace lumen
             g.fillRoundedRectangle (r, 5.0f);
             g.setColour (colour);
             g.drawRoundedRectangle (r, 5.0f, 1.0f);
-            g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
-            g.drawText ("Load sample...", r, juce::Justification::centred);
+            g.setFont (juce::FontOptions (compact ? 10.5f : 12.0f, juce::Font::bold));
+            g.drawText (compact ? "Load..." : "Load sample...", r, juce::Justification::centred);
         }
 
-        auto inner = bounds.reduced (20.0f, 16.0f).withTrimmedTop (30.0f);
+        auto inner = innerBounds();
         if (resynthView)
             paintResynth (g, inner, base, active);
         else if (spectralView)
@@ -261,8 +312,8 @@ namespace lumen
         if (resynthData == nullptr)
         {
             g.setColour (theme::textDim);
-            g.setFont (juce::FontOptions (16.0f));
-            g.drawText ("Drop a WAV, AIFF, FLAC or Ogg file here", inner, juce::Justification::centred);
+            g.setFont (juce::FontOptions (compact ? 12.0f : 16.0f));
+            g.drawText (compact ? "Drop an audio file here" : "Drop a WAV, AIFF, FLAC or Ogg file here", inner, juce::Justification::centred);
             return;
         }
 

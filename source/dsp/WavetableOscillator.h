@@ -25,7 +25,7 @@ namespace lumen
         }
 
         void render (float* left, float* right, int numSamples, const Wavetable& wt,
-                     double freq, float position, float level, int unison, float detune, float pan) noexcept
+                     double freq, float position, float level, int unison, float detune, float pan, float width = 0.7f) noexcept
         {
             unison = juce::jlimit (1, maxUnison, unison);
 
@@ -52,7 +52,7 @@ namespace lumen
                 if (! (inc > 0.0 && inc < 0.5))
                     continue;
 
-                const float p = juce::jlimit (-1.0f, 1.0f, pan + spread * (unison > 1 ? 0.7f : 0.0f));
+                const float p = juce::jlimit (-1.0f, 1.0f, pan + spread * (unison > 1 ? width : 0.0f));
                 const float angle = (p + 1.0f) * juce::MathConstants<float>::pi * 0.25f;
                 const float gl = std::cos (angle) * gain;
                 const float gr = std::sin (angle) * gain;

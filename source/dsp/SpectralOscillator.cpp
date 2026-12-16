@@ -244,8 +244,9 @@ namespace lumen
 
     void SpectralOscillator::render (float* left, float* right, int numSamples,
                                      const Params& params, const WavetableBank& wavetables,
-                                     double f0, float level, int unison, float detune, float pan)
+                                     double f0, float level, int unison, float detune, float pan, float unisonWidth)
     {
+        width = unisonWidth;
         int done = 0;
         while (done < numSamples)
         {
@@ -281,7 +282,7 @@ namespace lumen
             if (! (inc > 0.0 && inc < 0.25))
                 continue;
 
-            const float pp = juce::jlimit (-1.0f, 1.0f, pan + spread * (unison > 1 ? 0.7f : 0.0f));
+            const float pp = juce::jlimit (-1.0f, 1.0f, pan + spread * (unison > 1 ? width : 0.0f));
             const float angle = (pp + 1.0f) * juce::MathConstants<float>::pi * 0.25f;
             const float gl = std::cos (angle) * g, gr = std::sin (angle) * g;
 
@@ -330,7 +331,7 @@ namespace lumen
         for (int u = 0; u < bankUnison; ++u)
         {
             const float spread = unisonSpread (u, bankUnison);
-            const float pp = juce::jlimit (-1.0f, 1.0f, pan + spread * (bankUnison > 1 ? 0.7f : 0.0f));
+            const float pp = juce::jlimit (-1.0f, 1.0f, pan + spread * (bankUnison > 1 ? width : 0.0f));
             const float angle = (pp + 1.0f) * juce::MathConstants<float>::pi * 0.25f;
             const float gl = std::cos (angle) * level, gr = std::sin (angle) * level;
 

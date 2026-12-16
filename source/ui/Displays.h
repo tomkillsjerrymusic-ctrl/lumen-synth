@@ -10,12 +10,15 @@ namespace lumen
 {
     // Large pseudo-3D wavetable view of the selected oscillator. Follows the
     // live (modulated) position of the latest note. A/B/C tabs switch oscillator.
-    class HeroDisplay final : public juce::Component, public juce::FileDragAndDropTarget
+    class HeroDisplay final : public juce::Component, public juce::FileDragAndDropTarget, public juce::SettableTooltipClient
     {
     public:
         HeroDisplay (juce::AudioProcessorValueTreeState& state, const WavetableBank& bank, const ModDisplay& display);
 
         void setOsc (int index);
+        // Compact: no oscillator tabs or big title (used inside an oscillator panel).
+        // Dragging the display then moves the oscillator's Position.
+        void setCompact (bool shouldBeCompact) { compact = shouldBeCompact; repaint(); }
         int getOsc() const noexcept { return osc; }
         std::function<void (int)> onOscSelected;
 
@@ -30,9 +33,12 @@ namespace lumen
 
         void refresh();
         void paint (juce::Graphics&) override;
+        void mouseDown (const juce::MouseEvent&) override;
+        void mouseDrag (const juce::MouseEvent&) override;
         void mouseUp (const juce::MouseEvent&) override;
 
     private:
+        juce::Rectangle<float> innerBounds() const;
         juce::Rectangle<float> tabBounds (int i) const;
         float liveValue (const char* name, int field) const;
         spectral::Params currentSpectralParams() const;
@@ -48,6 +54,8 @@ namespace lumen
         int osc = 0;
         float on = -1, table = -1, basePos = -1, livePos = -1;
         bool spectralView = false, resynthView = false, dropHover = false;
+        bool compact = false, draggingPos = false;
+        float dragStartNorm = 0.0f;
         spectral::Params lastSpectral;
 
         std::shared_ptr<const ResynthData> resynthData;

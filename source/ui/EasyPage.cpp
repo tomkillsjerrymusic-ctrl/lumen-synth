@@ -16,7 +16,7 @@ namespace lumen
             m->knob = std::make_unique<ModKnob> (-1, mint, matrix, display);
             m->knob->setTitle ("Macro " + juce::String (i + 1));
             m->knob->setTooltip ("Macro " + juce::String (i + 1) + ": drag the M" + juce::String (i + 1)
-                                 + " chip on the Main page onto any knob to assign it.");
+                                 + " handle in the macro rail onto any knob to assign it.");
             m->attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (s, param::macro (i), *m->knob);
 
             m->name.setJustificationType (juce::Justification::centred);
@@ -69,7 +69,7 @@ namespace lumen
         g.drawText ("MACROS", macroArea.reduced (14.0f, 6.0f).removeFromTop (20.0f), juce::Justification::centredLeft);
         g.setColour (theme::textDim);
         g.setFont (juce::FontOptions (12.0f));
-        g.drawText ("double-click a name to rename   |   assign on the Main page with the M1-M8 chips",
+        g.drawText ("double-click a name to rename   |   assign with the M1-M8 handles in the macro rail (other pages)",
                     macroArea.reduced (14.0f, 6.0f).removeFromTop (20.0f), juce::Justification::centredRight);
     }
 

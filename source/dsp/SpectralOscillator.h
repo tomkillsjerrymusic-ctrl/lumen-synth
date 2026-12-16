@@ -30,7 +30,7 @@ namespace lumen
 
         void render (float* left, float* right, int numSamples,
                      const spectral::Params& params, const WavetableBank& bank,
-                     double f0, float level, int unison, float detune, float pan);
+                     double f0, float level, int unison, float detune, float pan, float unisonWidth = 0.7f);
 
     private:
         void update (const spectral::Params&, const WavetableBank&, double f0, int unison, float detune);
@@ -42,6 +42,7 @@ namespace lumen
         static float unisonSpread (int u, int unison) { return unison > 1 ? 2.0f * (float) u / (float) (unison - 1) - 1.0f : 0.0f; }
 
         double sampleRate = 44100.0;
+        float width = 0.7f;   // unison stereo width
         spectral::Bins target {}, current {};
         float gain = 1.0f;
         bool firstUpdate = true;

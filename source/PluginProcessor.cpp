@@ -51,6 +51,11 @@ void LumenProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
 
     keyboardState.processNextMidiBuffer (midi, 0, numSamples, true);
 
+    if (const int bend = uiPitchBend.exchange (-1); bend >= 0)
+        midi.addEvent (juce::MidiMessage::pitchWheel (1, juce::jlimit (0, 16383, bend)), 0);
+    if (const int wheel = uiModWheel.exchange (-1); wheel >= 0)
+        midi.addEvent (juce::MidiMessage::controllerEvent (1, 1, juce::jlimit (0, 127, wheel)), 0);
+
     for (const auto meta : midi)
     {
         const auto msg = meta.getMessage();
@@ -63,6 +68,8 @@ void LumenProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         if (auto pos = head->getPosition())
             if (auto hostBpm = pos->getBpm())
                 bpm = *hostBpm;
+
+    voiceParams.bpm.store ((float) bpm, std::memory_order_relaxed);
 
     lumen::Arpeggiator::Settings arp;
     arp.on        = arpParams.on->load() > 0.5f;
@@ -80,6 +87,13 @@ void LumenProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     masterGain.setGainDecibels (apvts.getRawParameterValue (lumen::param::masterGain)->load());
     juce::dsp::AudioBlock<float> block (buffer);
     masterGain.process (juce::dsp::ProcessContextReplacing<float> (block));
+
+    // Metering for the editor (peak-hold; the UI resets it when it reads).
+    const float peakL = buffer.getMagnitude (0, 0, numSamples);
+    const float peakR = buffer.getNumChannels() > 1 ? buffer.getMagnitude (1, 0, numSamples) : peakL;
+    if (peakL > meterPeakL.load (std::memory_order_relaxed)) meterPeakL.store (peakL, std::memory_order_relaxed);
+    if (peakR > meterPeakR.load (std::memory_order_relaxed)) meterPeakR.store (peakR, std::memory_order_relaxed);
+    activeVoices.store (synth.countActiveVoices(), std::memory_order_relaxed);
 }
 
 juce::AudioProcessorEditor* LumenProcessor::createEditor()

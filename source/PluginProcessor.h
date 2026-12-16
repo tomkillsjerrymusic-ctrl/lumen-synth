@@ -58,7 +58,15 @@ public:
 
     juce::AudioProcessorValueTreeState apvts;
     juce::MidiKeyboardState keyboardState;   // on-screen keyboard
-    int lastEditorPage = 0;                  // UI only: reopen on the same page
+    int lastEditorPage = 1;                  // UI only: reopen on the same page
+    int lastModTab = 0;                      // UI only: selected modulator tab
+    int lastEditorWidth = 0;                 // UI only: reopen at the same size (0 = default)
+
+    // UI -> audio: on-screen wheels (14-bit bend / 0..127 mod wheel, -1 = nothing pending)
+    std::atomic<int> uiPitchBend { -1 }, uiModWheel { -1 };
+    // audio -> UI: output peak since the UI last read it, and sounding voices
+    std::atomic<float> meterPeakL { 0.0f }, meterPeakR { 0.0f };
+    std::atomic<int> activeVoices { 0 };
 
 private:
     // Declaration order matters: apvts -> wavetables -> resynth slots -> voiceParams -> synth.
@@ -73,7 +81,7 @@ private:
 
     lumen::VoiceParams voiceParams;
     lumen::ModDisplay modDisplay;
-    juce::Synthesiser synth;
+    lumen::Synth synth { voiceParams };
     lumen::FxChain fx;
     lumen::Arpeggiator arpeggiator;
     juce::dsp::Gain<float> masterGain;

@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(Lumen VERSION 0.4.0 LANGUAGES C CXX)
+project(Lumen VERSION 0.5.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -51,6 +51,8 @@ set(LUMEN_SOURCES
     source/ui/ModKnob.cpp
     source/ui/ModMatrix.cpp
     source/ui/ParamSection.cpp
+    source/ui/Panels.cpp
+    source/ui/Widgets.cpp
 )
 
 target_sources(Lumen PRIVATE ${LUMEN_SOURCES})

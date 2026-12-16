@@ -1,4 +1,5 @@
 #include "Voice.h"
+#include <algorithm>
 #include <cmath>
 
 namespace lumen
@@ -21,7 +22,8 @@ namespace lumen
                                 get (param::osc (i, "semi")), get (param::osc (i, "unison")), get (param::osc (i, "mode")),
                                 get (param::osc (i, "spectral")), get (param::osc (i, "harmonics")), get (param::osc (i, "even")),
                                 get (param::osc (i, "specFilter")), get (param::osc (i, "harmonize")),
-                                get (param::osc (i, "speed")), get (param::osc (i, "playback")) };
+                                get (param::osc (i, "speed")), get (param::osc (i, "playback")),
+                                get (param::osc (i, "width")) };
 
         for (int i = 0; i < numFilters; ++i)
             flt[(size_t) i] = { get (filter (i, "on")), get (filter (i, "type")), get (filter (i, "key")) };
@@ -31,7 +33,7 @@ namespace lumen
                                 get (param::env (i, "sustain")), get (param::env (i, "release")) };
 
         for (int i = 0; i < numLfos; ++i)
-            lfo[(size_t) i] = { get (param::lfo (i, "shape")) };
+            lfo[(size_t) i] = { get (param::lfo (i, "shape")), get (param::lfo (i, "sync")), get (param::lfo (i, "division")) };
 
         for (int i = 0; i < numModSlots; ++i)
             slots[(size_t) i] = { get (mod (i, "src")), get (mod (i, "tgt")), get (mod (i, "amt")) };
@@ -49,6 +51,8 @@ namespace lumen
 
         routing   = get (filterRouting);
         bendRange = get (param::bendRange);
+        voiceMode = get (param::voiceMode);
+        glide     = get (param::glide);
     }
 
     Voice::Voice (const VoiceParams& params, const WavetableBank& b, ModDisplay& d, int voiceId)
@@ -103,6 +107,12 @@ namespace lumen
         velocity = vel;
         pitchWheelMoved (wheel);
 
+        // Glide starts from the previous note. In Legato mode only overlapping
+        // keys glide (see glideTo), so a fresh note starts on pitch.
+        const bool legato = (int) p.voiceMode->load() == (int) VoiceMode::Legato;
+        pitchNote = (p.glide->load() > 0.001f && p.lastNote >= 0.0f && ! legato) ? p.lastNote : (float) midiNote;
+        p.lastNote = (float) midiNote;
+
         for (int i = 0; i < numOscs; ++i)
         {
             oscs[(size_t) i].noteOn (rng, (int) p.osc[(size_t) i].unison->load());
@@ -125,6 +135,25 @@ namespace lumen
         fltEnv.noteOn();
         modEnv.noteOn();
 
+        display.owner.store (id);
+    }
+
+    void Voice::glideTo (int midiNote, float newVelocity, bool retrigger)
+    {
+        note = midiNote;
+        p.lastNote = (float) midiNote;
+        if (p.glide->load() <= 0.001f)
+            pitchNote = (float) midiNote;
+
+        if (retrigger)
+        {
+            velocity = newVelocity;
+            noteSamples = 0;
+            updateEnvelopes();
+            ampEnv.noteOn();
+            fltEnv.noteOn();
+            modEnv.noteOn();
+        }
         display.owner.store (id);
     }
 
@@ -176,7 +205,11 @@ namespace lumen
             case LfoShape::SampleHold: v = s.held; break;
         }
 
-        s.phase += modulated (tgt::lfoRate (index)) * (double) numSamples / sampleRate;
+        const auto& lp = p.lfo[(size_t) index];
+        const double hz = lp.sync->load() > 0.5f
+                            ? (double) p.bpm.load (std::memory_order_relaxed) / 60.0 / lfoDivisionBeats ((int) lp.division->load())
+                            : (double) modulated (tgt::lfoRate (index));
+        s.phase += hz * (double) numSamples / sampleRate;
         if (s.phase >= 1.0)
         {
             s.phase -= std::floor (s.phase);
@@ -271,7 +304,15 @@ namespace lumen
         juce::FloatVectorOperations::clear (left, n);
         juce::FloatVectorOperations::clear (right, n);
 
-        const double baseHz = juce::MidiMessage::getMidiNoteInHertz (note);
+        // Glide: exponential approach, ~98 % of the way after the glide time.
+        const float glideTime = p.glide->load();
+        const float diff = (float) note - pitchNote;
+        if (glideTime <= 0.001f || std::abs (diff) < 0.005f)
+            pitchNote = (float) note;
+        else
+            pitchNote += diff * (1.0f - std::exp (-(float) n / (glideTime * 0.25f * (float) sampleRate)));
+
+        const double baseHz = 440.0 * std::exp2 (((double) pitchNote - 69.0) / 12.0);
         const float globalPitch = modulated (tgt::pitch);
 
         for (int i = 0; i < numOscs; ++i)
@@ -325,7 +366,8 @@ namespace lumen
                                                  modulated (tgt::osc (i, tgt::OscLevel)),
                                                  (int) o.unison->load(),
                                                  modulated (tgt::osc (i, tgt::OscDetune)),
-                                                 modulated (tgt::osc (i, tgt::OscPan)));
+                                                 modulated (tgt::osc (i, tgt::OscPan)),
+                                                 o.width->load());
             }
             else
             {
@@ -336,7 +378,8 @@ namespace lumen
                                          modulated (tgt::osc (i, tgt::OscLevel)),
                                          (int) o.unison->load(),
                                          modulated (tgt::osc (i, tgt::OscDetune)),
-                                         modulated (tgt::osc (i, tgt::OscPan)));
+                                         modulated (tgt::osc (i, tgt::OscPan)),
+                                         o.width->load());
             }
         }
 
@@ -348,7 +391,7 @@ namespace lumen
         auto cutoffFor = [&] (int i)
         {
             const float envOct = modulated (tgt::flt (i, tgt::FltEnv)) * 5.0f * sources[srcFilterEnv];
-            const float keyOct = p.flt[(size_t) i].key->load() * (float) (note - 60) / 12.0f;
+            const float keyOct = p.flt[(size_t) i].key->load() * (pitchNote - 60.0f) / 12.0f;
             return juce::jlimit (20.0f, (float) (sampleRate * 0.45),
                                  modulated (tgt::flt (i, tgt::FltCutoff)) * std::exp2 (envOct + keyOct));
         };
@@ -425,5 +468,102 @@ namespace lumen
                 break;
             }
         }
+    }
+
+    // =========================================================================
+    // Synth (voice modes)
+    // =========================================================================
+    VoiceMode Synth::syncMode()
+    {
+        const auto mode = (VoiceMode) juce::jlimit (0, 2, (int) p.voiceMode->load());
+        if (mode != lastMode)
+        {
+            // Mode changed while keys were down: release the mono voice so nothing hangs.
+            if (baseNote >= 0)
+                Synthesiser::noteOff (baseChannel, baseNote, 0.0f, true);
+            held.clear();
+            baseNote = -1;
+            lastMode = mode;
+        }
+        return mode;
+    }
+
+    Voice* Synth::monoVoice() const
+    {
+        if (baseNote < 0)
+            return nullptr;
+        for (auto* v : voices)
+            if (v->isVoiceActive() && v->getCurrentlyPlayingNote() == baseNote && ! v->isPlayingButReleased())
+                return dynamic_cast<Voice*> (v);
+        return nullptr;
+    }
+
+    void Synth::noteOn (int midiChannel, int midiNoteNumber, float velocity)
+    {
+        const auto mode = syncMode();
+        if (mode == VoiceMode::Poly)
+        {
+            Synthesiser::noteOn (midiChannel, midiNoteNumber, velocity);
+            return;
+        }
+
+        held.erase (std::remove (held.begin(), held.end(), midiNoteNumber), held.end());
+        held.push_back (midiNoteNumber);
+
+        if (auto* v = monoVoice())
+        {
+            v->glideTo (midiNoteNumber, velocity, mode == VoiceMode::Mono);
+            return;
+        }
+
+        baseNote = midiNoteNumber;
+        baseChannel = midiChannel;
+        Synthesiser::noteOn (midiChannel, midiNoteNumber, velocity);
+    }
+
+    void Synth::noteOff (int midiChannel, int midiNoteNumber, float velocity, bool allowTailOff)
+    {
+        const auto mode = syncMode();
+        const auto it = std::find (held.begin(), held.end(), midiNoteNumber);
+        if (mode == VoiceMode::Poly || it == held.end())
+        {
+            Synthesiser::noteOff (midiChannel, midiNoteNumber, velocity, allowTailOff);
+            return;
+        }
+
+        const bool wasSounding = held.back() == midiNoteNumber;
+        held.erase (it);
+        if (! wasSounding)
+            return;
+
+        if (! held.empty())
+        {
+            if (auto* v = monoVoice())
+            {
+                v->glideTo (held.back(), velocity, false);
+                return;
+            }
+        }
+
+        if (baseNote >= 0)
+            Synthesiser::noteOff (baseChannel, baseNote, velocity, allowTailOff);
+        if (held.empty())
+            baseNote = -1;
+    }
+
+    void Synth::allNotesOff (int midiChannel, bool allowTailOff)
+    {
+        held.clear();
+        baseNote = -1;
+        Synthesiser::allNotesOff (midiChannel, allowTailOff);
+    }
+
+    int Synth::countActiveVoices() const
+    {
+        int n = 0;
+        for (auto* v : voices)
+            if (v->isVoiceActive())
+                ++n;
+        return n;
     }
 }

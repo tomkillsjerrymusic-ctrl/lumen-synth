@@ -17,6 +17,8 @@ namespace lumen
                         + param::modSourceNames()[source]);
         }
 
+        std::function<void()> onClick;   // plain click (no drag)
+
         int getPreferredWidth() const { return 14 + label.length() * 7; }
 
         void paint (juce::Graphics& g) override
@@ -33,6 +35,12 @@ namespace lumen
 
         void mouseEnter (const juce::MouseEvent&) override { repaint(); }
         void mouseExit (const juce::MouseEvent&) override  { repaint(); }
+
+        void mouseUp (const juce::MouseEvent& e) override
+        {
+            if (onClick != nullptr && ! e.mouseWasDraggedSinceMouseDown())
+                onClick();
+        }
 
         void mouseDrag (const juce::MouseEvent&) override
         {

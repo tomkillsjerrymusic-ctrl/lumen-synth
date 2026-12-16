@@ -87,7 +87,7 @@ namespace lumen
         g.drawText ("MODULATION MATRIX", header, juce::Justification::centredLeft);
         g.setColour (theme::textDim);
         g.setFont (juce::FontOptions (12.0f));
-        g.drawText ("Tip: drag a source chip onto any knob on the Main page; it lands in the first free slot here.",
+        g.drawText ("Tip: drag a source chip onto any knob on the Synth page; it lands in the first free slot here.",
                     header, juce::Justification::centredRight);
 
         for (int i = 0; i < (int) rows.size(); ++i)

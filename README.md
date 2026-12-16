@@ -3,25 +3,37 @@
 A hybrid wavetable + additive synthesizer plug-in (VST3, Windows first).
 Every oscillator can switch between a **Wave** view and a **Spectral** (partials) view.
 
-Status: **v0.4.0 beta**: 3 oscillators (Wavetable, Additive or Resynth, with a Spectral switch), 2 filters,
-3 envelopes, 2 LFOs, 8 macros, 16-slot mod matrix, effects rack, arpeggiator and 16 factory presets.
-See `research/` for the full design.
+Status: **v0.5.0 beta**: 3 oscillators (Wavetable, Additive or Resynth, with a Spectral switch), 2 filters,
+3 envelopes, 2 LFOs (free or tempo-synced), 8 macros, 16-slot mod matrix, Poly / Mono / Legato with glide,
+effects rack, arpeggiator and 16 factory presets. See `research/` for the full design.
 
-**Pages**
-- **Easy:** big spectrum / wavetable display and 8 macro knobs (double-click a name to rename).
-- **Main:** oscillators, spectral strip, filters, envelopes, LFOs. Drag a coloured source chip
-  (LFO 1/2, FLT ENV, MOD ENV, VEL, MW, or the M1-M8 macro chips in the header) onto any knob.
-  **Alt+drag** a knob to change depth, **right-click** to list or remove its modulation.
+**Layout** (the window scales as one piece; drag the corner)
+- **Header:** presets, page tabs, sounding voices, output meter, Master.
+- **Macro rail** (left, every page except Easy): 8 macro knobs. Drag an **M1-M8** handle onto any knob
+  to assign it; double-click a name to rename.
+- **Synth:** everything for the sound on one page.
+  - **Osc A / B / C:** each has its own display (drag it to move through the wavetable, drop a sample on it
+    in Resynth mode), tuning boxes (drag up / down), unison with **Width**, and the spectral tools.
+    Controls with no effect in the current mode are greyed out.
+  - **Filter 1 / 2:** drag in the response curve (left / right = cutoff, up / down = resonance). **Routing** below.
+  - **Modulators:** one tab per source with a live thumbnail. Drag a coloured tab name
+    (FILTER ENV, MOD ENV, LFO 1, LFO 2) onto any knob to assign it. Envelopes: drag the three points.
+    LFOs: **Sync** locks the cycle to the host tempo (4 bars ... 1/16, triplets, dotted).
+  - **Voice:** Poly / Mono / Legato, **Glide**, Pitch, bend range, quick arpeggiator controls, VEL and MW chips.
+  - **Alt+drag** a knob to change modulation depth, **right-click** to list or remove its modulation.
+    Hover a knob to read its value.
 - **FX:** Distortion, EQ, Chorus, Phaser, Delay (tempo-synced, ping-pong), Reverb, Compressor,
   and the Arpeggiator (Up / Down / Up-Down / Random / As Played, 1-4 octaves, gate).
-- **Mod Matrix:** all 16 slots with source, target and bipolar amount.
+- **Matrix:** all 16 slots with source, target and bipolar amount.
+- **Easy:** big spectrum / wavetable display and the 8 macros only.
+- **Bottom:** pitch-bend and mod wheels, keyboard.
 
 **Presets:** use the bar in the header (`<` `>`, click the name for the list, **Save** for your
 own). User presets are stored in `%APPDATA%\Lumen\Presets`. The factory presets are also the
 plug-in's host programs.
 
 **Resynthesis:** set an oscillator's Mode to **Resynth** and drop a WAV / AIFF / FLAC / Ogg file
-on the big display (or click **Load sample...**). Lumen detects the pitch (the root note) and
+on that oscillator's display (or click **Load...**). Lumen detects the pitch (the root note) and
 analyses up to 255 harmonics over time; the keyboard then plays the sample as an instrument.
 **Pos** = start point, **Speed** = how fast it moves through the sample (0 = frozen), **Playback**
 = Once / Loop. All spectral tools work on samples too. The analysis is saved inside your project
@@ -33,7 +45,7 @@ spectral motion), Harmonize (octave and fifth layers). Harmonic spectra are bake
 band-limited wavetable with one inverse FFT (only when something changes), so unison stays cheap;
 stretched spectra use a shared bank of 96 sine oscillators.
 
-![Lumen main page](research/lumen-m5-main.png)
+![Lumen synth page](research/lumen-m7-synth.png)
 
 ![Resynthesis](research/lumen-m4-resynth.png)
 
@@ -80,6 +92,7 @@ Outputs:
 | M4 ✅ | Audio resynthesis (pitch detection, harmonic analysis, playhead) |
 | M5 ✅ | FX rack, arpeggiator, Easy page, macros, presets |
 | M6 ✅ | Beta: parameter freeze, CPU tuning, pluginval strictness 10, release package |
+| M7 ✅ | UI overhaul (one-page Synth layout, per-oscillator displays, filter curves, envelope editor, macro rail, wheels, meter), Mono / Legato + glide, unison width, LFO tempo sync |
 
 ## Compatibility promise (since v0.4.0)
 

@@ -19,6 +19,9 @@ namespace lumen::theme
     inline const juce::Colour env    { 0xff9be37a };
     inline const juce::Colour lfo    { 0xffc9a0ff };
     inline const juce::Colour global { 0xffd0d4de };
+    inline const juce::Colour fx     { 0xffffa07a };
+    inline const juce::Colour arp    { 0xff6ff0c4 };
+    inline const juce::Colour well   { 0xff0c0e13 };   // display / inset background
 
     inline juce::Colour forOsc (int i) { return i == 0 ? oscA : i == 1 ? oscB : oscC; }
 
@@ -60,6 +63,43 @@ namespace lumen::theme
             setColour (juce::TextButton::buttonOnColourId, panelEdge.brighter (0.3f));
             setColour (juce::TextButton::textColourOffId, textDim);
             setColour (juce::TextButton::textColourOnId, text);
+        }
+
+        // Flat buttons; page tabs (radio groups) get an accent line when selected.
+        void drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour&, bool over, bool down) override
+        {
+            auto r = b.getLocalBounds().toFloat().reduced (0.5f);
+            const bool on = b.getToggleState();
+            auto fill = on ? panelEdge.brighter (0.15f) : panel.brighter (over ? 0.08f : 0.0f);
+            if (down)
+                fill = fill.brighter (0.1f);
+            g.setColour (fill);
+            g.fillRoundedRectangle (r, 5.0f);
+            g.setColour (on ? b.findColour (juce::TextButton::textColourOnId).withAlpha (0.55f) : panelEdge);
+            g.drawRoundedRectangle (r, 5.0f, 1.0f);
+        }
+
+        void drawComboBox (juce::Graphics& g, int w, int h, bool, int, int, int, int, juce::ComboBox& box) override
+        {
+            const juce::Rectangle<float> r (0.5f, 0.5f, (float) w - 1.0f, (float) h - 1.0f);
+            g.setColour (box.findColour (juce::ComboBox::backgroundColourId));
+            g.fillRoundedRectangle (r, 4.0f);
+            g.setColour (box.findColour (juce::ComboBox::outlineColourId));
+            g.drawRoundedRectangle (r, 4.0f, 1.0f);
+
+            const float cx = (float) w - 11.0f, cy = (float) h * 0.5f;
+            juce::Path arrow;
+            arrow.startNewSubPath (cx - 3.5f, cy - 1.5f);
+            arrow.lineTo (cx, cy + 2.0f);
+            arrow.lineTo (cx + 3.5f, cy - 1.5f);
+            g.setColour (box.findColour (juce::ComboBox::arrowColourId).withAlpha (box.isEnabled() ? 1.0f : 0.4f));
+            g.strokePath (arrow, juce::PathStrokeType (1.6f));
+        }
+
+        void positionComboBoxText (juce::ComboBox& box, juce::Label& label) override
+        {
+            label.setBounds (6, 0, box.getWidth() - 24, box.getHeight());
+            label.setFont (getComboBoxFont (box));
         }
 
         juce::Font getComboBoxFont (juce::ComboBox&) override              { return juce::Font (juce::FontOptions (13.0f)); }

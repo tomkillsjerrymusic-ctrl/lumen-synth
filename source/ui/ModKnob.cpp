@@ -66,9 +66,21 @@ namespace lumen
 
         // Track + value arc
         g.setColour (theme::panelEdge);
-        strokeArc (g, centre, r, a0, a1, 3.5f);
+        strokeArc (g, centre, r, a0, a1, 3.0f);
         g.setColour (isEnabled() ? colour : theme::textDim);
-        strokeArc (g, centre, r, angleFor (origin), angleFor (prop), 3.5f);
+        strokeArc (g, centre, r, angleFor (origin), angleFor (prop), 3.0f);
+
+        // Cap
+        const float capR = r - 5.0f;
+        if (capR > 4.0f)
+        {
+            const auto cap = juce::Rectangle<float> (capR * 2.0f, capR * 2.0f).withCentre (centre);
+            g.setGradientFill (juce::ColourGradient (theme::panelEdge.brighter (isMouseOverOrDragging() ? 0.35f : 0.2f), centre.x, centre.y - capR,
+                                                     theme::panel.darker (0.25f), centre.x, centre.y + capR, false));
+            g.fillEllipse (cap);
+            g.setColour (theme::well.withAlpha (0.9f));
+            g.drawEllipse (cap, 1.0f);
+        }
 
         // Modulation rings (one per assignment, newest outermost, max 3 drawn)
         for (int i = 0; i < rings; ++i)
@@ -96,10 +108,10 @@ namespace lumen
         }
 
         // Pointer
-        const auto tip = centre.getPointOnCircumference (r * 0.62f, angleFor (prop));
-        const auto base = centre.getPointOnCircumference (r * 0.15f, angleFor (prop));
-        g.setColour (isMouseOverOrDragging() ? theme::text : theme::text.withAlpha (0.8f));
-        g.drawLine ({ base, tip }, 2.5f);
+        const auto tip = centre.getPointOnCircumference (juce::jmax (2.0f, capR - 2.5f), angleFor (prop));
+        const auto base = centre.getPointOnCircumference (juce::jmax (1.0f, capR * 0.35f), angleFor (prop));
+        g.setColour (isMouseOverOrDragging() ? theme::text : theme::text.withAlpha (0.85f));
+        g.drawLine ({ base, tip }, 2.2f);
 
         if (dragHover)
         {

@@ -2,6 +2,7 @@
 // output is sane, and writes build/render-test.wav for listening.
 #include "PluginProcessor.h"
 #include <juce_audio_formats/juce_audio_formats.h>
+#include <functional>
 #include <iostream>
 
 namespace
@@ -147,7 +148,6 @@ static int screenshot (const juce::File& file, int page, const juce::String& pre
 
     proc.lastEditorPage = page;
     std::unique_ptr<juce::AudioProcessorEditor> editor (proc.createEditor());
-    editor->setSize (1200, 780);
     juce::MessageManager::getInstance()->runDispatchLoopUntil (300);   // let UI timers run
 
     const auto image = editor->createComponentSnapshot (editor->getLocalBounds(), true, 2.0f);
@@ -572,6 +572,147 @@ int main (int argc, char** argv)
                && b.apvts.state.getProperty (macroNameProperty (2)).toString() == "My Macro"
                && b.getPresets().getCurrentName() == a.getPresets().getCurrentName(),
                "state: parameters, macro names and preset name survive save/load");
+    }
+
+    // 14) v0.5: voice modes, glide, unison width, LFO tempo sync
+    {
+        using namespace lumen::param;
+        struct Ev { int atBlock; juce::MidiMessage msg; };
+        struct Measured { double hz = 0.0, rms = 0.0; int voices = 0; juce::AudioBuffer<float> audio; };
+
+        // Plays the events on a pure sine patch and measures pitch / level over blocks [from, to).
+        auto run = [&] (const std::function<void (LumenProcessor&)>& setup, const std::vector<Ev>& events, int from, int to)
+        {
+            LumenProcessor proc;
+            setParam (proc, osc (0, "pos"), 0.0f);       // sine
+            setParam (proc, filter (0, "on"), 0.0f);
+            setup (proc);
+            proc.prepareToPlay (sr, block);
+
+            Measured m;
+            m.audio.setSize (2, (to - from) * block);
+            juce::AudioBuffer<float> buf (2, block);
+            int crossings = 0;
+            float last = 0.0f;
+            double sumSq = 0.0;
+            for (int b = 0; b < to; ++b)
+            {
+                juce::MidiBuffer midi;
+                for (const auto& e : events)
+                    if (e.atBlock == b) midi.addEvent (e.msg, 0);
+                proc.processBlock (buf, midi);
+                if (b < from)
+                    continue;
+                for (int ch = 0; ch < 2; ++ch)
+                    m.audio.copyFrom (ch, (b - from) * block, buf, ch, 0, block);
+                for (int i = 0; i < block; ++i)
+                {
+                    const float v = buf.getSample (0, i);
+                    if ((v >= 0.0f) != (last >= 0.0f)) ++crossings;
+                    last = v;
+                    sumSq += (double) v * v;
+                }
+            }
+            const double seconds = (double) (to - from) * block / sr;
+            m.hz = crossings / 2.0 / seconds;
+            m.rms = std::sqrt (sumSq / ((to - from) * block));
+            m.voices = proc.activeVoices.load();
+            return m;
+        };
+        auto on  = [] (int b, int note) { return Ev { b, juce::MidiMessage::noteOn (1, note, 0.8f) }; };
+        auto off = [] (int b, int note) { return Ev { b, juce::MidiMessage::noteOff (1, note) }; };
+        auto modeIs = [] (VoiceMode m) { return [m] (LumenProcessor& p) { setParam (p, voiceMode, (float) (int) m); }; };
+        const int bps = (int) sr / block;   // blocks per second
+
+        // a) Two overlapping keys: Poly = 2 voices, Mono = 1 voice at the new pitch (E4 = 329.6 Hz).
+        const auto poly = run (modeIs (VoiceMode::Poly), { on (0, 57), on (20, 64) }, 40, 40 + bps);
+        const auto mono = run (modeIs (VoiceMode::Mono), { on (0, 57), on (20, 64) }, 40, 40 + bps);
+        std::cout << "Voice modes: poly " << poly.voices << " voices, mono " << mono.voices << " voice at " << mono.hz << " Hz\n";
+        check (poly.voices == 2, "voice mode Poly: overlapping keys play together");
+        check (mono.voices == 1 && std::abs (mono.hz - 329.63) < 4.0, "voice mode Mono: one voice, moves to the new key");
+
+        // b) Releasing the top key falls back to the key still held (A3 = 220 Hz); releasing all ends the note.
+        const auto back = run (modeIs (VoiceMode::Mono), { on (0, 57), on (20, 64), off (40, 64) }, 60, 60 + bps);
+        check (back.voices == 1 && std::abs (back.hz - 220.0) < 3.0, "voice mode Mono: releasing a key returns to the held key");
+        const auto done = run (modeIs (VoiceMode::Mono), { on (0, 57), on (20, 64), off (40, 64), off (50, 57) }, 50 + 2 * bps, 50 + 2 * bps + 10);
+        check (done.voices == 0 && done.rms < 1.0e-4, "voice mode Mono: releasing every key ends the note");
+
+        // c) Legato does not restart the envelopes; Mono does. (Amp env decays to silence first.)
+        auto pluck = [] (VoiceMode m)
+        {
+            return [m] (LumenProcessor& p)
+            {
+                setParam (p, voiceMode, (float) (int) m);
+                setParam (p, env (0, "decay"), 0.05f);
+                setParam (p, env (0, "sustain"), 0.0f);
+            };
+        };
+        const auto legato  = run (pluck (VoiceMode::Legato), { on (0, 57), on (bps, 64) }, bps + 1, bps + 8);
+        const auto retrig  = run (pluck (VoiceMode::Mono),   { on (0, 57), on (bps, 64) }, bps + 1, bps + 8);
+        std::cout << "Legato second key rms " << legato.rms << ", Mono " << retrig.rms << "\n";
+        check (legato.rms < 1.0e-3 && retrig.rms > 0.01, "voice mode Legato: overlapping keys do not retrigger, Mono does");
+
+        // d) Glide: an octave jump with 0.5 s glide is still in between shortly after, and arrives.
+        auto gliding = [] (LumenProcessor& p) { setParam (p, voiceMode, (float) (int) VoiceMode::Mono); setParam (p, glide, 0.5f); };
+        const auto mid     = run (gliding, { on (0, 45), on (bps / 2, 57) }, bps / 2 + 4, bps / 2 + 14);
+        const auto arrived = run (gliding, { on (0, 45), on (bps / 2, 57) }, bps / 2 + 2 * bps, bps / 2 + 3 * bps);
+        std::cout << "Glide A2 -> A3: " << mid.hz << " Hz shortly after, " << arrived.hz << " Hz at the end\n";
+        check (mid.hz > 115.0 && mid.hz < 205.0, "glide: pitch slides between the notes");
+        check (std::abs (arrived.hz - 220.0) < 3.0, "glide: arrives at the new note");
+        const auto polyGlide = run ([] (LumenProcessor& p) { setParam (p, glide, 0.5f); }, { on (0, 45), off (10, 45), on (bps / 2, 57) }, bps / 2 + 4, bps / 2 + 14);
+        check (polyGlide.hz > 115.0 && polyGlide.hz < 205.0, "glide: works in Poly mode from the previous note");
+
+        // e) Unison width: 0 = mono-compatible, 1 = wide; 0.7 is the old fixed value.
+        auto side = [&] (float width)
+        {
+            const auto m = run ([width] (LumenProcessor& p)
+            {
+                setParam (p, osc (0, "unison"), 6.0f);
+                setParam (p, osc (0, "detune"), 0.5f);
+                setParam (p, osc (0, "width"), width);
+            }, { on (0, 57) }, 4, 4 + bps);
+            double s2 = 0.0, m2 = 0.0;
+            for (int i = 0; i < m.audio.getNumSamples(); ++i)
+            {
+                const double l = m.audio.getSample (0, i), r = m.audio.getSample (1, i);
+                s2 += (l - r) * (l - r);
+                m2 += (l + r) * (l + r);
+            }
+            return std::sqrt (s2 / juce::jmax (1.0e-12, m2));
+        };
+        const double narrow = side (0.0f), wide = side (1.0f);
+        std::cout << "Unison width side/mid: 0 = " << narrow << ", 1 = " << wide << "\n";
+        check (narrow < 0.01 && wide > 0.2, "unison width: 0 is centred, 1 is wide");
+
+        // f) LFO sync: 1/4 note at 120 bpm is 2 Hz, so it must match a free LFO at 2 Hz
+        //    and ignore the Rate knob.
+        auto lfoPatch = [] (bool sync, float rate)
+        {
+            return [sync, rate] (LumenProcessor& p)
+            {
+                setParam (p, lfo (0, "rate"), rate);
+                setParam (p, lfo (0, "sync"), sync ? 1.0f : 0.0f);
+                setParam (p, lfo (0, "division"), 4.0f);   // 1/4
+                setParam (p, mod (0, "src"), (float) srcLfo1);
+                setParam (p, mod (0, "tgt"), (float) modTargetChoiceFor (osc (0, "level")));
+                setParam (p, mod (0, "amt"), 0.5f);
+            };
+        };
+        auto difference = [] (const Measured& a, const Measured& b)
+        {
+            double d = 0.0;
+            for (int i = 0; i < a.audio.getNumSamples(); ++i)
+            {
+                const double x = a.audio.getSample (0, i) - b.audio.getSample (0, i);
+                d += x * x;
+            }
+            return std::sqrt (d / a.audio.getNumSamples());
+        };
+        const auto free2  = run (lfoPatch (false, 2.0f),  { on (0, 57) }, 0, bps);
+        const auto synced = run (lfoPatch (true, 0.05f),  { on (0, 57) }, 0, bps);
+        const auto slow   = run (lfoPatch (false, 0.05f), { on (0, 57) }, 0, bps);
+        std::cout << "LFO sync: synced vs free 2 Hz diff " << difference (synced, free2) << ", vs free 0.05 Hz " << difference (synced, slow) << "\n";
+        check (difference (synced, free2) < 1.0e-4 && difference (synced, slow) > 0.005, "lfo sync: 1/4 at 120 bpm equals 2 Hz and ignores Rate");
     }
 
     // 13) Parameter freeze: saved projects identify parameters by ID and store

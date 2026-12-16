@@ -204,7 +204,7 @@ namespace lumen
             // Align all controls in a row to the same centre line as the knobs.
             const int groupH = labelH + juce::jmin (cellW - 6, avail, maxKnobSize);   // one column: same for every control
             auto group = cell.withSizeKeepingCentre (cell.getWidth(), groupH);
-            c.label.setBounds (group.removeFromTop (labelH));
+            c.label.setBounds (group.removeFromBottom (labelH));
             c.component->setBounds (group.withSizeKeepingCentre (size.x, size.y));
         }
     }

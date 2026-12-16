@@ -43,6 +43,10 @@ namespace lumen::param
     inline const juce::String filterRouting { "filterRouting" };
     inline const juce::String bendRange     { "bendRange" };
     inline const juce::String pitch         { "pitch" };
+    inline const juce::String voiceMode     { "voiceMode" };   // Poly / Mono / Legato (v0.5)
+    inline const juce::String glide         { "glide" };       // portamento time in seconds (v0.5)
+
+    enum class VoiceMode { Poly, Mono, Legato };
 
     enum class FilterType { LP12, HP12, BP12, LP24, HP24 };
     enum class LfoShape   { Sine, Triangle, Saw, Square, SampleHold };
@@ -76,6 +80,8 @@ namespace lumen::param
 
     juce::StringArray filterTypeNames();
     juce::StringArray lfoShapeNames();
+    juce::StringArray lfoDivisionNames();
+    double lfoDivisionBeats (int index);
     juce::StringArray modSourceNames();
     juce::StringArray modTargetChoices();
 
