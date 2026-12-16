@@ -146,6 +146,19 @@ static int screenshot (const juce::File& file, int page, const juce::String& pre
         }
     }
 
+    // "tables 12 13 4": show three wavetables (by index) on oscillators A, B, C.
+    if (preset.startsWith ("tables"))
+    {
+        const auto ids = juce::StringArray::fromTokens (preset.fromFirstOccurrenceOf ("tables", false, false).trim(), " ", "");
+        for (int i = 0; i < juce::jmin (3, ids.size()); ++i)
+        {
+            setParam (proc, osc (i, "on"), 1.0f);
+            setParam (proc, osc (i, "mode"), 0.0f);
+            setParam (proc, osc (i, "table"), (float) ids[i].getIntValue());
+            setParam (proc, osc (i, "pos"), 0.6f);
+        }
+    }
+
     proc.lastEditorPage = page;
     std::unique_ptr<juce::AudioProcessorEditor> editor (proc.createEditor());
     juce::MessageManager::getInstance()->runDispatchLoopUntil (300);   // let UI timers run
@@ -163,7 +176,7 @@ int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI juce;
 
-    // --screenshot out.png [page 0..3: easy, main, fx, matrix] [factory preset name]
+    // --screenshot out.png [page 0..3: easy, main, fx, matrix] [factory preset name | "resynth" | "tables a b c"]
     if (argc >= 3 && juce::String (argv[1]) == "--screenshot")
         return screenshot (juce::File::getCurrentWorkingDirectory().getChildFile (argv[2]),
                            argc >= 4 ? juce::String (argv[3]).getIntValue() : 1,
@@ -713,6 +726,30 @@ int main (int argc, char** argv)
         const auto slow   = run (lfoPatch (false, 0.05f), { on (0, 57) }, 0, bps);
         std::cout << "LFO sync: synced vs free 2 Hz diff " << difference (synced, free2) << ", vs free 0.05 Hz " << difference (synced, slow) << "\n";
         check (difference (synced, free2) < 1.0e-4 && difference (synced, slow) > 0.005, "lfo sync: 1/4 at 120 bpm equals 2 Hz and ignores Rate");
+    }
+
+    // 15) Every wavetable: finite, audible and not clipping at the start, middle and end
+    {
+        using namespace lumen::param;
+        const auto names = lumen::WavetableBank::names();
+        int good = 0;
+        for (int t = 0; t < names.size(); ++t)
+        {
+            bool ok = true;
+            for (float pos : { 0.0f, 0.5f, 1.0f })
+            {
+                LumenProcessor proc;
+                setParam (proc, osc (0, "table"), (float) t);
+                setParam (proc, osc (0, "pos"), pos);
+                juce::AudioBuffer<float> out (2, (int) sr);
+                const auto r = render (proc, out, sr, block);
+                ok = ok && r.finite && r.rms > 0.003 && r.peak < 1.0f;
+                if (! (r.finite && r.rms > 0.003 && r.peak < 1.0f))
+                    std::cout << "    " << names[t] << " @ " << pos << ": rms " << r.rms << " peak " << r.peak << "\n";
+            }
+            good += ok ? 1 : 0;
+        }
+        check (good == names.size(), "wavetables: all " + juce::String (names.size()) + " tables render cleanly across their range");
     }
 
     // 13) Parameter freeze: saved projects identify parameters by ID and store

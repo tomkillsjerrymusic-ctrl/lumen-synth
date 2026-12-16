@@ -28,6 +28,11 @@ effects rack, arpeggiator and 16 factory presets. See `research/` for the full d
 - **Easy:** big spectrum / wavetable display and the 8 macros only.
 - **Bottom:** pitch-bend and mod wheels, keyboard.
 
+**Wavetables (17):** Basic Shapes, Pulse Width, Formant Sweep, Harmonic Build, Vowels, Hollow,
+Resonant Sweep, Comb Sweep, Drawbars, Double Saw, Octaves, Glitter, Sync Sweep, FM Ladder, FM Metal,
+Fold, Digital Steps. Each has 32 frames to morph through with **Position**. The mouse wheel on the
+table box steps through them.
+
 **Presets:** use the bar in the header (`<` `>`, click the name for the list, **Save** for your
 own). User presets are stored in `%APPDATA%\Lumen\Presets`. The factory presets are also the
 plug-in's host programs.

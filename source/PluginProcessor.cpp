@@ -10,7 +10,7 @@ LumenProcessor::LumenProcessor()
 {
     constexpr int numVoices = 16;
     for (int i = 0; i < numVoices; ++i)
-        synth.addVoice (new lumen::Voice (voiceParams, wavetables, modDisplay, i));
+        synth.addVoice (new lumen::Voice (voiceParams, *wavetables, modDisplay, i));
 
     synth.addSound (new lumen::Sound());
 

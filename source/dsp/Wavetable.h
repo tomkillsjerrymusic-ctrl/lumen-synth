@@ -25,6 +25,12 @@ namespace lumen
 
         Wavetable (juce::String name, int numFrames, const SpectrumFn& spectrum, Phase phase = Phase::Sine);
 
+        // Alternative: draw each frame as a waveform. phase and position are 0..1,
+        // the result is roughly -1..1. The frame is analysed and band-limited,
+        // so any shape is safe (steps, folds, sync...).
+        using WaveFn = std::function<float (float phase, float position)>;
+        Wavetable (juce::String name, int numFrames, const WaveFn& wave);
+
         const juce::String& getName() const noexcept { return name; }
         int getNumFrames() const noexcept           { return numFrames; }
 
@@ -45,6 +51,10 @@ namespace lumen
         static int mipForFrequency (double freq, double sampleRate) noexcept;
 
     private:
+        // Fills the complex spectrum (re, im interleaved, bins 0..maxHarmonic) of one frame.
+        using BinsFn = std::function<void (float position, std::vector<float>& bins)>;
+        void build (const BinsFn&);
+
         juce::String name;
         int numFrames;
         std::vector<float> data;

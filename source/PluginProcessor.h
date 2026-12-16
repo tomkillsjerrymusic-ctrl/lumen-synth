@@ -52,7 +52,7 @@ public:
     std::shared_ptr<const lumen::ResynthData> getResynth (int osc) const;
     void clearResynth();
 
-    const lumen::WavetableBank& getWavetables() const noexcept { return wavetables; }
+    const lumen::WavetableBank& getWavetables() const noexcept { return *wavetables; }
     const lumen::ModDisplay& getModDisplay() const noexcept    { return modDisplay; }
     lumen::PresetManager& getPresets() noexcept                 { return presets; }
 
@@ -70,7 +70,8 @@ public:
 
 private:
     // Declaration order matters: apvts -> wavetables -> resynth slots -> voiceParams -> synth.
-    lumen::WavetableBank wavetables;
+    // One bank shared by every Lumen instance in the host (built once, read-only).
+    juce::SharedResourcePointer<lumen::WavetableBank> wavetables;
 
     // The audio thread only reads these raw pointers. The shared_ptrs below keep
     // the data alive; replaced data is retired (kept a while) rather than freed,
