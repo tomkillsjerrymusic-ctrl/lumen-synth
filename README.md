@@ -22,8 +22,12 @@ effects rack, arpeggiator and 16 factory presets. See `research/` for the full d
   - **Voice:** Poly / Mono / Legato, **Glide**, Pitch, bend range, quick arpeggiator controls, VEL and MW chips.
   - **Alt+drag** a knob to change modulation depth, **right-click** to list or remove its modulation.
     Hover a knob to read its value.
-- **FX:** Distortion, EQ, Chorus, Phaser, Delay (tempo-synced, ping-pong), Reverb, Compressor,
-  and the Arpeggiator (Up / Down / Up-Down / Random / As Played, 1-4 octaves, gate).
+- **FX:** eight cards, one per effect: Distortion, EQ, Chorus, Phaser, Delay (tempo-synced,
+  ping-pong), Reverb, Compressor, and the Arpeggiator (Up / Down / Up-Down / Random / As Played,
+  1-4 octaves, gate). Each card has its own colour, a power button and a live display drawn from
+  its knobs: the distortion shaper, the real EQ curve, the compressor's transfer curve, delay taps,
+  the arpeggiator's step pattern. A card glows and animates while it is on; the delay pulse and the
+  arpeggiator playhead move at the host tempo.
 - **Matrix:** all 16 slots with source, target and bipolar amount.
 - **Easy:** big spectrum / wavetable display and the 8 macros only.
 - **Bottom:** pitch-bend and mod wheels, keyboard.
@@ -52,6 +56,8 @@ stretched spectra use a shared bank of 96 sine oscillators.
 
 ![Lumen synth page](research/lumen-m7-synth.png)
 
+![FX page](research/lumen-fx-cards.png)
+
 ![Resynthesis](research/lumen-m4-resynth.png)
 
 ## Build (Windows)
@@ -70,7 +76,7 @@ Tests (offline render + sanity checks, writes `build/render-test.wav`):
 build/LumenRenderTest_artefacts/Release/LumenRenderTest.exe
 ```
 
-Off-screen UI screenshot: `LumenRenderTest.exe --screenshot out.png [page 0-3] ["Factory Preset Name"]`
+Off-screen UI screenshot: `LumenRenderTest.exe --screenshot out.png [page 0-3] ["Factory Preset Name"]` (use `fxdemo` as the name to switch every effect on for the FX page, page 2)
 
 Plug-in validation: download [pluginval](https://github.com/Tracktion/pluginval) into `tools/pluginval/`, then
 `tools/pluginval/pluginval.exe --strictness-level 5 --validate build/Lumen_artefacts/Release/VST3/Lumen.vst3`
