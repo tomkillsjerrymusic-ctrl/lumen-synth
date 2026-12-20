@@ -70,6 +70,7 @@ void LumenProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
                 bpm = *hostBpm;
 
     voiceParams.bpm.store ((float) bpm, std::memory_order_relaxed);
+    modDisplay.bpm.store ((float) bpm, std::memory_order_relaxed);
 
     lumen::Arpeggiator::Settings arp;
     arp.on        = arpParams.on->load() > 0.5f;

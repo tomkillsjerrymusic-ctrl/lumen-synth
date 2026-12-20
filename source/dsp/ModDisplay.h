@@ -16,6 +16,7 @@ namespace lumen
         std::array<std::atomic<float>, param::numOscs> resynthPos {};   // playhead 0..1 per oscillator
         std::atomic<int> owner { -1 };          // voice id, -1 = nothing playing
         std::atomic<float> modWheel { 0.0f };   // 0..1, written by the processor
+        std::atomic<float> bpm { 120.0f };      // host tempo, written by the processor every block
 
         float offset (int target) const noexcept
         {

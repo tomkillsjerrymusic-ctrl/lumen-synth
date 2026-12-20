@@ -53,9 +53,9 @@ namespace lumen
     // =========================================================================
     // FxDisplay
     // =========================================================================
-    FxDisplay::FxDisplay (juce::AudioProcessorValueTreeState& state, FxKind k, juce::Colour c,
+    FxDisplay::FxDisplay (juce::AudioProcessorValueTreeState& state, const ModDisplay& md, FxKind k, juce::Colour c,
                           const juce::String& onId, const juce::StringArray& paramIds)
-        : kind (k), colour (c), on (state.getRawParameterValue (onId))
+        : kind (k), colour (c), on (state.getRawParameterValue (onId)), live (md)
     {
         for (const auto& id : paramIds)
         {
@@ -92,6 +92,8 @@ namespace lumen
         if (isOn && animates())
         {
             time += dt;
+            // Same tempo floor as the delay and arpeggiator DSP.
+            beat += dt * juce::jmax (20.0, (double) live.bpm.load (std::memory_order_relaxed)) / 60.0;
             changed = true;
         }
 
@@ -289,7 +291,7 @@ namespace lumen
     }
 
     // The dry hit and its repeats: spacing = time, height = feedback decay,
-    // up / down = left / right in ping-pong mode. A pulse runs through at 120 bpm.
+    // up / down = left / right in ping-pong mode. A pulse runs through at the host tempo.
     void FxDisplay::paintDelay (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour c) const
     {
         const double beats = param::delayTimeBeats ((int) v (0));
@@ -309,7 +311,7 @@ namespace lumen
             count = k;
         }
 
-        const float pulse = isOn ? (float) std::fmod (time * 2.0 / beats, (double) count + 2.0) : -1.0f;
+        const float pulse = isOn ? (float) std::fmod (beat / beats, (double) count + 2.0) : -1.0f;
         auto brightness = [pulse] (int k) { return pulse >= (float) k ? std::exp (-(pulse - (float) k) * 1.6f) : 0.0f; };
 
         auto bar = [&] (float x, float up, float down, juce::Colour col, float bright)
@@ -397,7 +399,7 @@ namespace lumen
     }
 
     // 16 steps of the pattern a C-E-G chord would give (same rules as the
-    // arpeggiator), block length = gate, with the playing step lit at 120 bpm.
+    // arpeggiator), block length = gate, with the playing step lit at the host tempo.
     void FxDisplay::paintArp (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour c) const
     {
         const int mode = (int) v (0);
@@ -416,7 +418,7 @@ namespace lumen
         const float stepW = a.getWidth() / (float) steps;
         const float rowH = juce::jmin (13.0f, a.getHeight() / (float) len);
         const float top = a.getCentreY() - rowH * (float) len * 0.5f;
-        const int current = isOn ? (int) std::fmod (time * 2.0 / stepBeats, (double) steps) : -1;
+        const int current = isOn ? (int) std::fmod (beat / stepBeats, (double) steps) : -1;
 
         for (int s = 0; s < steps; ++s)
         {
@@ -459,7 +461,7 @@ namespace lumen
         : spec (s),
           on (ctx.state.getRawParameterValue (s.onId)),
           power (ctx.state, s.onId, s.colour),
-          display (ctx.state, s.kind, s.colour, s.onId, idsOf (s))
+          display (ctx.state, ctx.display, s.kind, s.colour, s.onId, idsOf (s))
     {
         addAndMakeVisible (power);
         addAndMakeVisible (display);

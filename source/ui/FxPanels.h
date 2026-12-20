@@ -13,7 +13,7 @@ namespace lumen
     class FxDisplay final : public juce::Component
     {
     public:
-        FxDisplay (juce::AudioProcessorValueTreeState&, FxKind, juce::Colour,
+        FxDisplay (juce::AudioProcessorValueTreeState&, const ModDisplay&, FxKind, juce::Colour,
                    const juce::String& onId, const juce::StringArray& paramIds);
 
         void refresh (float dtSeconds);   // UI timer
@@ -39,6 +39,8 @@ namespace lumen
         std::vector<float> values;
         bool isOn = false, first = true;
         double time = 0.0;   // seconds the effect has been on while visible
+        double beat = 0.0;   // the same in beats at the host tempo (delay taps, arp steps)
+        const ModDisplay& live;
     };
 
     class FxCard final : public juce::Component
