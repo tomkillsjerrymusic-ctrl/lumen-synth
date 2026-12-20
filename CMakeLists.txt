@@ -46,6 +46,7 @@ set(LUMEN_SOURCES
     source/dsp/Wavetable.cpp
     source/ui/Displays.cpp
     source/ui/EasyPage.cpp
+    source/ui/FxPanels.cpp
     source/ui/PresetBar.cpp
     source/ui/MatrixView.cpp
     source/ui/ModKnob.cpp

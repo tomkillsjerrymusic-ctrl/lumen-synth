@@ -128,6 +128,19 @@ static int screenshot (const juce::File& file, int page, const juce::String& pre
         }
     }
 
+    if (preset == "fxdemo")   // every effect and the arpeggiator on, for the FX page
+    {
+        for (auto* unit : { "Dist", "Eq", "Chorus", "Phaser", "Delay", "Reverb", "Comp" })
+            setParam (proc, fx (unit, "on"), 1.0f);
+        setParam (proc, arp ("on"), 1.0f);
+        setParam (proc, arp ("octaves"), 2.0f);
+        setParam (proc, fx ("Dist", "drive"), 0.55f);
+        setParam (proc, fx ("Eq", "low"), 5.0f);
+        setParam (proc, fx ("Eq", "mid"), -6.0f);
+        setParam (proc, fx ("Eq", "high"), 4.0f);
+        setParam (proc, fx ("Delay", "feedback"), 0.6f);
+    }
+
     if (preset == "resynth")
     {
         juce::String err;

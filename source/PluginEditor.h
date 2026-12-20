@@ -12,6 +12,7 @@
 #include "ui/EasyPage.h"
 #include "ui/Widgets.h"
 #include "ui/Panels.h"
+#include "ui/FxPanels.h"
 
 // Editor. Everything is laid out once at a fixed design size (1280 x 820) and
 // the whole page is scaled to the window, so every size looks the same.
@@ -76,7 +77,7 @@ private:
     lumen::RoutingPanel routing;
     lumen::ModPanel modPanel;
     lumen::VoicePanel voicePanel;
-    std::vector<std::unique_ptr<lumen::ParamSection>> fxSections;
+    std::vector<std::unique_ptr<lumen::FxCard>> fxCards;
     std::unique_ptr<lumen::MatrixView> matrixView;
     std::unique_ptr<lumen::EasyPage> easyPage;
 

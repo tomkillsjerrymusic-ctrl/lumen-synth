@@ -72,23 +72,9 @@ LumenEditor::LumenEditor (LumenProcessor& p)
     modPanel.select (processor.lastModTab);
 
     // ---- FX page ------------------------------------------------------------------
-    {
-        using param::fx;
-        auto fxSection = [&] (const char* title, juce::StringArray ids, int columns, const char* prefix, juce::Colour c)
-        {
-            fxSections.push_back (std::make_unique<ParamSection> (title, c, s, matrix, ctx.display, ids, columns, prefix));
-            fxSections.back()->setMaxKnobSize (64);
-            fxPage.addAndMakeVisible (*fxSections.back());
-        };
-        fxSection ("Distortion", { fx ("Dist", "on"), fx ("Dist", "type"), fx ("Dist", "drive"), fx ("Dist", "mix") }, 5, "Distortion ", theme::fx);
-        fxSection ("EQ", { fx ("Eq", "on"), fx ("Eq", "low"), fx ("Eq", "mid"), fx ("Eq", "midFreq"), fx ("Eq", "high") }, 5, "EQ ", theme::fx);
-        fxSection ("Chorus", { fx ("Chorus", "on"), fx ("Chorus", "rate"), fx ("Chorus", "depth"), fx ("Chorus", "mix") }, 4, "Chorus ", theme::fx);
-        fxSection ("Phaser", { fx ("Phaser", "on"), fx ("Phaser", "rate"), fx ("Phaser", "depth"), fx ("Phaser", "feedback"), fx ("Phaser", "mix") }, 5, "Phaser ", theme::fx);
-        fxSection ("Delay", { fx ("Delay", "on"), fx ("Delay", "time"), fx ("Delay", "feedback"), fx ("Delay", "mix"), fx ("Delay", "pingpong") }, 6, "Delay ", theme::fx);
-        fxSection ("Reverb", { fx ("Reverb", "on"), fx ("Reverb", "size"), fx ("Reverb", "damping"), fx ("Reverb", "width"), fx ("Reverb", "mix") }, 5, "Reverb ", theme::fx);
-        fxSection ("Compressor", { fx ("Comp", "on"), fx ("Comp", "threshold"), fx ("Comp", "ratio"), fx ("Comp", "makeup") }, 4, "Compressor ", theme::fx);
-        fxSection ("Arpeggiator", { param::arp ("on"), param::arp ("mode"), param::arp ("rate"), param::arp ("octaves"), param::arp ("gate") }, 7, "Arp ", theme::arp);
-    }
+    fxCards = makeFxCards (ctx);
+    for (auto& card : fxCards)
+        fxPage.addAndMakeVisible (*card);
 
     // ---- Easy + Matrix pages --------------------------------------------------------
     easyPage = std::make_unique<EasyPage> (s, processor.getWavetables(), matrix, ctx.display);
@@ -202,7 +188,7 @@ void LumenEditor::timerCallback()
             modPanel.refresh();
             voicePanel.refresh();
             break;
-        case effects:    for (auto& sec : fxSections) sec->refreshModulation(); break;
+        case effects:    for (auto& card : fxCards) card->refresh (1.0f / 30.0f); break;   // timer runs at 30 Hz
         case easy:       easyPage->refresh(); break;
         case matrixPage: matrixView->refresh(); break;
         default:         break;
@@ -246,19 +232,6 @@ void LumenEditor::resized()
     content.setBounds (0, 0, designWidth, designHeight);
     if (isShowing())
         processor.lastEditorWidth = getWidth();
-}
-
-namespace
-{
-    void layoutRow (juce::Rectangle<int> row, const std::vector<ParamSection*>& items, int gapPx)
-    {
-        const int w = (row.getWidth() - gapPx * ((int) items.size() - 1)) / (int) items.size();
-        for (size_t i = 0; i < items.size(); ++i)
-        {
-            items[i]->setBounds (i + 1 == items.size() ? row : row.removeFromLeft (w));
-            row.removeFromLeft (gapPx);
-        }
-    }
 }
 
 void LumenEditor::layoutContent()
@@ -318,12 +291,12 @@ void LumenEditor::layoutContent()
     page.removeFromLeft (gap);
     voicePanel.setBounds (page);
 
-    // FX page: 4 rows x 2 in signal order, arpeggiator last
+    // FX page: 2 rows x 4 cards in signal order, arpeggiator last
     auto fxArea = fxPage.getLocalBounds();
-    const int rowH = (fxArea.getHeight() - 3 * gap) / 4;
-    for (int row = 0; row < 4; ++row)
-    {
-        layoutRow (fxArea.removeFromTop (rowH), { fxSections[(size_t) (row * 2)].get(), fxSections[(size_t) (row * 2 + 1)].get() }, gap);
-        fxArea.removeFromTop (gap);
-    }
+    constexpr int fxCols = 4, fxRows = 2;
+    const int cardW = (fxArea.getWidth() - (fxCols - 1) * gap) / fxCols;
+    const int cardH = (fxArea.getHeight() - (fxRows - 1) * gap) / fxRows;
+    for (int i = 0; i < (int) fxCards.size(); ++i)
+        fxCards[(size_t) i]->setBounds (fxArea.getX() + (i % fxCols) * (cardW + gap),
+                                        fxArea.getY() + (i / fxCols) * (cardH + gap), cardW, cardH);
 }
