@@ -3,7 +3,7 @@
 A hybrid wavetable + additive synthesizer plug-in (VST3, Windows first).
 Every oscillator can switch between a **Wave** view and a **Spectral** (partials) view.
 
-Status: **v0.5.0 beta**: 3 oscillators (Wavetable, Additive or Resynth, with a Spectral switch), 2 filters,
+Status: **v0.5.1 beta**: 3 oscillators (Wavetable, Additive or Resynth, with a Spectral switch), 2 filters,
 3 envelopes, 2 LFOs (free or tempo-synced), 8 macros, 16-slot mod matrix, Poly / Mono / Legato with glide,
 effects rack, arpeggiator and 16 factory presets. See `research/` for the full design.
 
