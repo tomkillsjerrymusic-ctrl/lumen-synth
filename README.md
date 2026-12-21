@@ -1,4 +1,4 @@
-# Lumen (working title)
+# Lumen
 
 A hybrid wavetable + additive synthesizer plug-in (VST3, Windows first).
 Every oscillator can switch between a **Wave** view and a **Spectral** (partials) view.
