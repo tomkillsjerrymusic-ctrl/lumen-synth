@@ -1,6 +1,7 @@
 #include "Parameters.h"
 #include "dsp/Wavetable.h"
 #include "dsp/Spectral.h"
+#include "dsp/ImpulseResponses.h"
 
 namespace lumen::param
 {
@@ -35,6 +36,9 @@ namespace lumen::param
         static const double beats[] = { 1.0, 0.5, 1.0 / 3.0, 0.25, 1.0 / 6.0, 0.125 };
         return beats[juce::jlimit (0, 5, i)];
     }
+
+    juce::StringArray loopLengthNames() { return { "1 bar", "2 bars", "4 bars", "8 bars" }; }
+    double loopLengthBeats (int i)      { return 4.0 * (double) (1 << juce::jlimit (0, 3, i)); }
 
     const std::vector<ModTarget>& modTargets()
     {
@@ -257,6 +261,14 @@ namespace lumen::param
             g->addChild (std::make_unique<AudioParameterFloat>  (pid (fx ("Comp", "threshold")), "Compressor Threshold", NormalisableRange<float> (-40.0f, 0.0f), -12.0f, dB));
             g->addChild (std::make_unique<AudioParameterFloat>  (pid (fx ("Comp", "ratio")),     "Compressor Ratio", NormalisableRange<float> (1.0f, 20.0f, 0.0f, 0.5f), 4.0f));
             g->addChild (std::make_unique<AudioParameterFloat>  (pid (fx ("Comp", "makeup")),    "Compressor Makeup", NormalisableRange<float> (0.0f, 24.0f), 0.0f, dB));
+
+            // Convolution reverb (v0.6)
+            g->addChild (std::make_unique<AudioParameterBool>   (pid (fx ("Conv", "on")),       "Convolution On", false));
+            g->addChild (std::make_unique<AudioParameterChoice> (pid (fx ("Conv", "space")),    "Convolution Space", ir::names(), (int) ir::Hall));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (fx ("Conv", "predelay")), "Convolution Pre-Delay", NormalisableRange<float> (0.0f, 0.2f), 0.0f,
+                                                                 AudioParameterFloatAttributes().withLabel ("s")));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (fx ("Conv", "tone")),     "Convolution Tone", unit, 0.8f));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (fx ("Conv", "mix")),      "Convolution Mix", unit, 0.3f));
             layout.add (std::move (g));
         }
 
@@ -268,6 +280,16 @@ namespace lumen::param
             g->addChild (std::make_unique<AudioParameterChoice> (pid (arp ("rate")),    "Arp Rate", arpRateNames(), 3));
             g->addChild (std::make_unique<AudioParameterInt>    (pid (arp ("octaves")), "Arp Octaves", 1, 4, 1));
             g->addChild (std::make_unique<AudioParameterFloat>  (pid (arp ("gate")),    "Arp Gate", NormalisableRange<float> (0.05f, 1.0f), 0.6f));
+            layout.add (std::move (g));
+        }
+
+        // ---- Looper (v0.6) -----------------------------------------------------
+        {
+            auto g = std::make_unique<Group> ("looper", "Looper", "|");
+            g->addChild (std::make_unique<AudioParameterBool>   (pid (loop ("on")),     "Looper On", false));
+            g->addChild (std::make_unique<AudioParameterBool>   (pid (loop ("rec")),    "Looper Record", false));
+            g->addChild (std::make_unique<AudioParameterChoice> (pid (loop ("length")), "Looper Length", loopLengthNames(), 2));
+            g->addChild (std::make_unique<AudioParameterFloat>  (pid (loop ("level")),  "Looper Level", NormalisableRange<float> (0.0f, 1.0f), 1.0f));
             layout.add (std::move (g));
         }
 

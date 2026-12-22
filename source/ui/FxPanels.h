@@ -6,7 +6,7 @@
 // button, a live display of what the effect does, and its controls.
 namespace lumen
 {
-    enum class FxKind { Distortion, Eq, Chorus, Phaser, Delay, Reverb, Compressor, Arp };
+    enum class FxKind { Distortion, Eq, Chorus, Phaser, Delay, Reverb, Compressor, Arp, Convolution, Looper };
 
     // Picture of one effect, computed from its parameters with the same
     // formulas as the audio code. Moving effects animate while switched on.
@@ -31,6 +31,8 @@ namespace lumen
         void paintReverb     (juce::Graphics&, juce::Rectangle<float>, juce::Colour) const;
         void paintCompressor (juce::Graphics&, juce::Rectangle<float>, juce::Colour) const;
         void paintArp        (juce::Graphics&, juce::Rectangle<float>, juce::Colour) const;
+        void paintConvolution (juce::Graphics&, juce::Rectangle<float>, juce::Colour) const;
+        void paintLooper     (juce::Graphics&, juce::Rectangle<float>, juce::Colour) const;
 
         const FxKind kind;
         const juce::Colour colour;
@@ -61,6 +63,10 @@ namespace lumen
             juce::Colour colour;
             juce::String onId;
             std::vector<Control> controls;
+
+            // Optional small button in the card's header ("LOAD IR", "CLEAR").
+            juce::String buttonText, buttonTooltip;
+            std::function<void()> onButton;
         };
 
         FxCard (const UiContext&, const Spec&);
@@ -79,8 +85,15 @@ namespace lumen
         std::vector<std::unique_ptr<KnobCell>> knobs;
         std::vector<std::unique_ptr<ChoiceBox>> choices;
         std::vector<std::unique_ptr<TextToggle>> toggles;
+        std::unique_ptr<juce::TextButton> headerButton;
     };
 
-    // The eight cards in signal order, arpeggiator last.
-    std::vector<std::unique_ptr<FxCard>> makeFxCards (const UiContext&);
+    // Things the cards' buttons do that need the processor.
+    struct FxActions
+    {
+        std::function<void()> loadImpulseResponse, clearLoop;
+    };
+
+    // The ten cards: effects in signal order, then looper and arpeggiator.
+    std::vector<std::unique_ptr<FxCard>> makeFxCards (const UiContext&, const FxActions&);
 }

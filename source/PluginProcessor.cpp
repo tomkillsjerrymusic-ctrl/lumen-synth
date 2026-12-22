@@ -18,6 +18,10 @@ LumenProcessor::LumenProcessor()
     arpParams = { apvts.getRawParameterValue (arp ("on")), apvts.getRawParameterValue (arp ("mode")),
                   apvts.getRawParameterValue (arp ("rate")), apvts.getRawParameterValue (arp ("octaves")),
                   apvts.getRawParameterValue (arp ("gate")) };
+    loopParams = { apvts.getRawParameterValue (loop ("on")), apvts.getRawParameterValue (loop ("rec")),
+                   apvts.getRawParameterValue (loop ("length")), apvts.getRawParameterValue (loop ("level")) };
+
+    startTimerHz (10);   // swaps the convolution impulse response when Space changes
 }
 
 void LumenProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
@@ -35,6 +39,7 @@ void LumenProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
     fx.prepare (sampleRate, samplesPerBlock);
     arpeggiator.prepare (sampleRate);
+    looper.prepare (sampleRate);
 }
 
 bool LumenProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -83,7 +88,16 @@ void LumenProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     synth.renderNextBlock (buffer, midi, 0, numSamples);
 
     if (buffer.getNumChannels() >= 2)
+    {
         fx.process (buffer, bpm);
+
+        lumen::Looper::Settings ls;
+        ls.on          = loopParams.on->load() > 0.5f;
+        ls.rec         = loopParams.rec->load() > 0.5f;
+        ls.lengthBeats = lumen::param::loopLengthBeats ((int) loopParams.length->load());
+        ls.level       = loopParams.level->load();
+        looper.process (buffer, bpm, ls, modDisplay);
+    }
 
     masterGain.setGainDecibels (apvts.getRawParameterValue (lumen::param::masterGain)->load());
     juce::dsp::AudioBlock<float> block (buffer);
@@ -120,6 +134,29 @@ void LumenProcessor::setCurrentProgram (int index)
 const juce::String LumenProcessor::getProgramName (int index)
 {
     return presets.getFactoryName (index);
+}
+
+// ---- Convolution impulse response -------------------------------------------------
+bool LumenProcessor::loadConvolutionFile (const juce::File& file, juce::String& error)
+{
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
+    if (reader == nullptr || reader->lengthInSamples <= 0)
+    {
+        error = "Can't read " + file.getFileName() + " (supported: WAV, AIFF, FLAC, Ogg).";
+        return false;
+    }
+
+    // Impulse responses longer than 10 s are cut: they would cost a lot of CPU.
+    const auto length = (int) juce::jmin<juce::int64> (reader->lengthInSamples, (juce::int64) (reader->sampleRate * 10.0));
+    juce::AudioBuffer<float> audio ((int) juce::jmin (2u, reader->numChannels), length);
+    reader->read (&audio, 0, length, 0, true, audio.getNumChannels() > 1);
+
+    fx.setUserIr (std::move (audio), reader->sampleRate);
+    convolutionFile = file.getFullPathName();
+    apvts.state.setProperty (lumen::param::convIrFileProperty, convolutionFile, nullptr);
+    return true;
 }
 
 // ---- Resynthesis ------------------------------------------------------------------
@@ -229,6 +266,18 @@ void LumenProcessor::applyStateXml (const juce::XmlElement& xml)
 
     for (int osc = 0; osc < lumen::param::numOscs; ++osc)
         setResynth (osc, loaded[(size_t) osc]);
+
+    // The user's impulse response is stored as a path; reload it if it is still there.
+    const auto irPath = apvts.state.getProperty (lumen::param::convIrFileProperty).toString();
+    if (irPath != convolutionFile)
+    {
+        juce::String ignored;
+        if (irPath.isEmpty() || ! juce::File (irPath).existsAsFile() || ! loadConvolutionFile (juce::File (irPath), ignored))
+        {
+            fx.setUserIr ({}, 0.0);
+            convolutionFile.clear();
+        }
+    }
 }
 
 void LumenProcessor::getStateInformation (juce::MemoryBlock& destData)

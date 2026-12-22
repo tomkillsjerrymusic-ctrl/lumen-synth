@@ -1,5 +1,6 @@
 #include "FxChain.h"
 #include "Parameters.h"
+#include "ImpulseResponses.h"
 #include <cmath>
 
 namespace lumen
@@ -21,6 +22,7 @@ namespace lumen
         delayP  = { get ("Delay", "on"), get ("Delay", "time"), get ("Delay", "feedback"), get ("Delay", "mix"), get ("Delay", "pingpong") };
         reverbP = { get ("Reverb", "on"), get ("Reverb", "size"), get ("Reverb", "damping"), get ("Reverb", "width"), get ("Reverb", "mix") };
         comp    = { get ("Comp", "on"), get ("Comp", "threshold"), get ("Comp", "ratio"), get ("Comp", "makeup") };
+        convP   = { get ("Conv", "on"), get ("Conv", "space"), get ("Conv", "predelay"), get ("Conv", "tone"), get ("Conv", "mix") };
     }
 
     void FxChain::prepare (double sr, int maxBlockSize)
@@ -49,6 +51,18 @@ namespace lumen
         delayLine.prepare (spec);
         delaySamples.reset (sr, 0.08);
         delaySamples.setCurrentAndTargetValue ((float) (sr * 0.375));
+
+        // Queue the impulse response first: one that is pending when the
+        // convolution is prepared is in place before the first block.
+        {
+            const juce::ScopedLock lock (irLock);
+            loadedSpace = -1;
+        }
+        serviceConvolution();
+        convolution.prepare (spec);
+        convPredelay.setMaximumDelayInSamples ((int) (sr * 0.25) + 8);
+        convPredelay.prepare (spec);
+        convWet.setSize (2, maxBlockSize, false, true, false);
         reset();
     }
 
@@ -62,6 +76,86 @@ namespace lumen
         compressor.reset();
         delayLine.reset();
         feedbackLowpass.fill (0.0f);
+        convolution.reset();
+        convPredelay.reset();
+        convLowpass.fill (0.0f);
+    }
+
+    // ---- Convolution ------------------------------------------------------------
+    bool FxChain::hasUserIr() const
+    {
+        const juce::ScopedLock lock (irLock);
+        return userIr.getNumSamples() > 0;
+    }
+
+    void FxChain::setUserIr (juce::AudioBuffer<float> newIr, double irSampleRate)
+    {
+        {
+            const juce::ScopedLock lock (irLock);
+            userIr = std::move (newIr);
+            userIrRate = irSampleRate;
+            loadedSpace = -1;   // reload whatever is selected
+        }
+        serviceConvolution();
+    }
+
+    void FxChain::serviceConvolution()
+    {
+        using Conv = juce::dsp::Convolution;
+        const juce::ScopedLock lock (irLock);
+
+        int space = juce::jlimit (0, (int) ir::numSpaces - 1, (int) convP.space->load());
+        const bool user = space == ir::User && userIr.getNumSamples() > 0;
+        if (space == ir::User && ! user)
+            space = ir::Hall;   // "User IR" with nothing loaded yet
+
+        if (space == loadedSpace)
+            return;
+        loadedSpace = space;
+
+        if (user)
+            convolution.loadImpulseResponse (juce::AudioBuffer<float> (userIr), userIrRate,
+                                             userIr.getNumChannels() > 1 ? Conv::Stereo::yes : Conv::Stereo::no,
+                                             Conv::Trim::yes, Conv::Normalise::yes);
+        else
+            convolution.loadImpulseResponse (ir::make (space, sampleRate), sampleRate,
+                                             Conv::Stereo::yes, Conv::Trim::no, Conv::Normalise::yes);
+    }
+
+    void FxChain::processConvolution (juce::AudioBuffer<float>& buffer)
+    {
+        const int n = buffer.getNumSamples();
+        if (buffer.getNumChannels() < 2 || n > convWet.getNumSamples())
+            return;
+
+        for (int ch = 0; ch < 2; ++ch)
+            convWet.copyFrom (ch, 0, buffer, ch, 0, n);
+
+        juce::dsp::AudioBlock<float> wet (convWet.getArrayOfWritePointers(), 2, (size_t) n);
+        convolution.process (juce::dsp::ProcessContextReplacing<float> (wet));
+
+        const int predelay = juce::jlimit (0, convPredelay.getMaximumDelayInSamples(), (int) (convP.predelay->load() * (float) sampleRate));
+        const float tone = convP.tone->load();
+        const float cutoff = 600.0f * std::pow (20000.0f / 600.0f, tone);   // 600 Hz .. 20 kHz
+        const float lp = tone >= 0.999f ? 1.0f : 1.0f - std::exp (-juce::MathConstants<float>::twoPi * juce::jmin (cutoff, (float) sampleRate * 0.45f) / (float) sampleRate);
+        // JUCE normalises an impulse response to an energy of 1/8, which is
+        // 18 dB quieter than the dry sound: bring the wet signal back up.
+        const float mix = convP.mix->load() * 6.0f;
+        const float dry = 1.0f - convP.mix->load() * 0.5f;
+
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            auto* out = buffer.getWritePointer (ch);
+            const auto* w = convWet.getReadPointer (ch);
+            float state = convLowpass[(size_t) ch];
+            for (int i = 0; i < n; ++i)
+            {
+                convPredelay.pushSample (ch, w[i]);
+                state += (convPredelay.popSample (ch, (float) predelay) - state) * lp;
+                out[i] = out[i] * dry + state * mix;
+            }
+            convLowpass[(size_t) ch] = state;
+        }
     }
 
     void FxChain::processDistortion (juce::AudioBuffer<float>& buffer)
@@ -205,6 +299,17 @@ namespace lumen
             reverb.setParameters (rp);
             reverb.process (ctx);
         }
+
+        const bool convOn = convP.on->load() > 0.5f;
+        if (convOn && ! convWasOn)
+        {
+            convolution.reset();
+            convPredelay.reset();
+            convLowpass.fill (0.0f);
+        }
+        convWasOn = convOn;
+        if (convOn)
+            processConvolution (buffer);
 
         if (comp.on->load() > 0.5f)
         {

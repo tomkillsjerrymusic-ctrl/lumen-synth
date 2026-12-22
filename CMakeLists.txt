@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(Lumen VERSION 0.5.1 LANGUAGES C CXX)
+project(Lumen VERSION 0.6.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -48,7 +48,7 @@ set(LUMEN_SOURCES
     source/ui/EasyPage.cpp
     source/ui/FxPanels.cpp
     source/ui/PresetBar.cpp
-    source/ui/MatrixView.cpp
+    source/ui/PatchBay.cpp
     source/ui/ModKnob.cpp
     source/ui/ModMatrix.cpp
     source/ui/ParamSection.cpp

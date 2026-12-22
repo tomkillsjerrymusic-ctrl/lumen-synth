@@ -12,12 +12,14 @@
 #include "dsp/FxChain.h"
 #include "dsp/Arpeggiator.h"
 #include "dsp/Resynth.h"
+#include "dsp/Looper.h"
 
-class LumenProcessor final : public juce::AudioProcessor
+class LumenProcessor final : public juce::AudioProcessor,
+                             private juce::Timer
 {
 public:
     LumenProcessor();
-    ~LumenProcessor() override = default;
+    ~LumenProcessor() override { stopTimer(); }
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -52,6 +54,12 @@ public:
     std::shared_ptr<const lumen::ResynthData> getResynth (int osc) const;
     void clearResynth();
 
+    // ---- Convolution reverb: your own impulse response (message thread) ----------
+    bool loadConvolutionFile (const juce::File& file, juce::String& error);
+    juce::String getConvolutionFileName() const { return juce::File (convolutionFile).getFileNameWithoutExtension(); }
+
+    void clearLoop() noexcept { looper.requestClear(); }
+
     const lumen::WavetableBank& getWavetables() const noexcept { return *wavetables; }
     const lumen::ModDisplay& getModDisplay() const noexcept    { return modDisplay; }
     lumen::PresetManager& getPresets() noexcept                 { return presets; }
@@ -84,6 +92,10 @@ private:
     lumen::ModDisplay modDisplay;
     lumen::Synth synth { voiceParams };
     lumen::FxChain fx;
+    lumen::Looper looper;
+    juce::String convolutionFile;   // full path of the loaded user impulse response, or empty
+    void timerCallback() override { fx.serviceConvolution(); }
+    struct { std::atomic<float> *on, *rec, *length, *level; } loopParams;
     lumen::Arpeggiator arpeggiator;
     juce::dsp::Gain<float> masterGain;
     lumen::PresetManager presets { *this };

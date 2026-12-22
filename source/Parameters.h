@@ -31,12 +31,14 @@ namespace lumen::param
     inline juce::String macro (int i)                    { return "macro" + juce::String (i + 1); }
     inline juce::String fx (const char* unit, const char* name) { return juce::String ("fx") + unit + "_" + name; }
     inline juce::String arp (const char* name)           { return juce::String ("arp_") + name; }
+    inline juce::String loop (const char* name)          { return juce::String ("loop_") + name; }   // looper (v0.6)
 
     // Non-parameter state stored in the APVTS tree (saved with projects and presets).
     inline juce::Identifier macroNameProperty (int i) { return juce::Identifier ("macroName" + juce::String (i + 1)); }
     inline const juce::Identifier presetNameProperty     { "presetName" };
     inline const juce::Identifier presetCategoryProperty { "presetCategory" };
     inline const juce::Identifier stateVersionProperty   { "stateVersion" };
+    inline const juce::Identifier convIrFileProperty     { "convIrFile" };   // path of the user's impulse response
     inline constexpr int currentStateVersion = 1;   // bump + migrate in applyStateXml if the format changes
 
     inline const juce::String masterGain    { "masterGain" };
@@ -91,6 +93,8 @@ namespace lumen::param
     double delayTimeBeats (int index);
     juce::StringArray arpModeNames();
     juce::StringArray arpRateNames();
+    juce::StringArray loopLengthNames();
+    double loopLengthBeats (int index);
     double arpRateBeats (int index);
 
     juce::AudioProcessorValueTreeState::ParameterLayout createLayout();

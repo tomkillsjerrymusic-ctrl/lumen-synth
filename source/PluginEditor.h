@@ -7,7 +7,7 @@
 #include "ui/ParamSection.h"
 #include "ui/Displays.h"
 #include "ui/DragChip.h"
-#include "ui/MatrixView.h"
+#include "ui/PatchBay.h"
 #include "ui/PresetBar.h"
 #include "ui/EasyPage.h"
 #include "ui/Widgets.h"
@@ -21,7 +21,7 @@
 //   left:    macro rail (all pages except Easy)
 //   Synth:   3 oscillator panels, 2 filters + routing, modulators, voice
 //   FX:      effects rack + arpeggiator
-//   Matrix:  all 16 modulation slots
+//   Patch:   the modulation matrix as a patch bay (16 cables)
 //   Easy:    big display + 8 macros
 //   bottom:  pitch / mod wheels and keyboard
 class LumenEditor final : public juce::AudioProcessorEditor,
@@ -50,6 +50,7 @@ private:
     void timerCallback() override;
     void showPage (int page);
     void loadSample (int osc, const juce::File& file);
+    void chooseImpulseResponse();
     void paintContent (juce::Graphics&);
     void layoutContent();
 
@@ -78,7 +79,8 @@ private:
     lumen::ModPanel modPanel;
     lumen::VoicePanel voicePanel;
     std::vector<std::unique_ptr<lumen::FxCard>> fxCards;
-    std::unique_ptr<lumen::MatrixView> matrixView;
+    std::unique_ptr<lumen::PatchBay> patchBay;
+    std::unique_ptr<juce::FileChooser> irChooser;
     std::unique_ptr<lumen::EasyPage> easyPage;
 
     // Performance strip

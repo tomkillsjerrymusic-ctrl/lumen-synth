@@ -1,5 +1,6 @@
 #include "FxPanels.h"
 #include <juce_dsp/juce_dsp.h>
+#include "dsp/ImpulseResponses.h"
 #include <cmath>
 
 namespace lumen
@@ -70,7 +71,7 @@ namespace lumen
     bool FxDisplay::animates() const noexcept
     {
         return kind == FxKind::Distortion || kind == FxKind::Chorus || kind == FxKind::Phaser
-            || kind == FxKind::Delay || kind == FxKind::Reverb || kind == FxKind::Arp;
+            || kind == FxKind::Delay || kind == FxKind::Reverb || kind == FxKind::Arp || kind == FxKind::Looper;
     }
 
     void FxDisplay::refresh (float dt)
@@ -137,6 +138,8 @@ namespace lumen
             case FxKind::Reverb:     paintReverb (g, a, c); break;
             case FxKind::Compressor: paintCompressor (g, a, c); break;
             case FxKind::Arp:        paintArp (g, a, c); break;
+            case FxKind::Convolution: paintConvolution (g, a, c); break;
+            case FxKind::Looper:     paintLooper (g, a, c); break;
         }
     }
 
@@ -454,6 +457,95 @@ namespace lumen
         }
     }
 
+    // The selected space's real loudness curve over 5 seconds: pre-delay shifts
+    // it right, Tone darkens it, Mix sets how tall it is next to the dry hit.
+    void FxDisplay::paintConvolution (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour c) const
+    {
+        const int space = (int) v (0);
+        const float predelay = v (1), tone = v (2), mix = v (3);
+        const int shape = space == ir::User ? (int) ir::Hall : space;   // a loaded file has no formula: show a hall
+        const float cy = a.getCentreY(), maxH = a.getHeight() * 0.47f;
+        const float x0 = a.getX() + 5.0f, span = a.getWidth() - 10.0f;
+        constexpr float seconds = 5.0f;
+        const float level = 0.5f + 0.5f * mix;
+
+        const int n = (int) (span / 2.5f);
+        for (int i = 0; i < n; ++i)
+        {
+            const float t = (float) i / (float) n * seconds - predelay;
+            const float env = std::pow (ir::envelopeAt (shape, t), 0.55f);   // compressed, so the tail stays visible
+            if (env < 0.02f)
+                continue;
+            const float up = (0.45f + 0.55f * hash (i + space * 97)) * env * maxH;
+            const float down = (0.45f + 0.55f * hash (i + 5000 + space * 97)) * env * maxH;
+            const float age = juce::jlimit (0.0f, 1.0f, t / ir::shapeOf (shape).seconds);
+            const auto col = c.brighter (0.4f * tone).interpolatedWith (c.darker (0.7f), age * (1.0f - 0.6f * tone));
+            g.setColour (col.withMultipliedAlpha (level));
+            g.fillRect (juce::Rectangle<float> (x0 + 6.0f + (float) i * 2.5f, cy - up, 1.5f, up + down));
+        }
+
+        g.setColour (isOn ? theme::text : c);
+        g.fillRoundedRectangle (juce::Rectangle<float> (x0 - 2.0f, cy - a.getHeight() * 0.47f, 4.0f, a.getHeight() * 0.94f), 2.0f);
+
+        g.setColour (theme::textDim.withAlpha (0.7f));
+        g.setFont (juce::FontOptions (9.0f));
+        g.drawText (space == ir::User ? "your impulse response" : juce::String (ir::shapeOf (shape).seconds, 1) + " s",
+                    a.removeFromBottom (10.0f), juce::Justification::centredRight);
+    }
+
+    // The loop as a strip of bars with a playhead; red while recording.
+    void FxDisplay::paintLooper (juce::Graphics& g, juce::Rectangle<float> a, juce::Colour c) const
+    {
+        const bool rec = v (0) > 0.5f;
+        const int bars = 1 << juce::jlimit (0, 3, (int) v (1));
+        const int state = live.loopState.load (std::memory_order_relaxed);   // 0 empty, 1 first pass, 2 loop
+        const float pos = live.loopPos.load (std::memory_order_relaxed);
+        const bool recording = isOn && rec;
+        const auto recColour = juce::Colour (0xffff4d4d);
+
+        const auto strip = a.withSizeKeepingCentre (a.getWidth(), juce::jmin (a.getHeight() * 0.5f, 34.0f));
+        const float barW = strip.getWidth() / (float) bars;
+        for (int b = 0; b < bars; ++b)
+        {
+            const auto cell = juce::Rectangle<float> (strip.getX() + (float) b * barW, strip.getY(), barW, strip.getHeight()).reduced (1.5f, 0.0f);
+            const float cellStart = (float) b / (float) bars, cellEnd = (float) (b + 1) / (float) bars;
+            // Filled = holds audio. During the first pass that is only the part already recorded.
+            const float filled = state == 2 ? 1.0f : state == 1 ? juce::jlimit (0.0f, 1.0f, (pos - cellStart) / (cellEnd - cellStart)) : 0.0f;
+            g.setColour (c.withMultipliedAlpha (0.12f));
+            g.fillRoundedRectangle (cell, 3.0f);
+            if (filled > 0.0f)
+            {
+                g.setColour ((state == 1 ? recColour : c).withMultipliedAlpha (0.55f));
+                g.fillRoundedRectangle (cell.withWidth (cell.getWidth() * filled), 3.0f);
+            }
+            g.setColour (c.withMultipliedAlpha (0.5f));
+            g.drawRoundedRectangle (cell, 3.0f, 1.0f);
+        }
+
+        if (state != 0 && isOn)
+        {
+            const float x = strip.getX() + pos * strip.getWidth();
+            g.setColour (theme::text);
+            g.fillRoundedRectangle (juce::Rectangle<float> (x - 1.5f, strip.getY() - 5.0f, 3.0f, strip.getHeight() + 10.0f), 1.5f);
+        }
+
+        const auto status = state == 0 ? (recording ? "starting..." : "empty: switch on, then press REC")
+                          : recording  ? (state == 1 ? "recording" : "overdubbing")
+                                       : (isOn ? "playing" : "loop kept (looper is off)");
+        if (recording)
+        {
+            g.setColour (recColour.withAlpha (0.6f + 0.4f * std::sin ((float) time * 6.0f)));
+            g.fillEllipse (juce::Rectangle<float> (8.0f, 8.0f).withCentre ({ a.getX() + 5.0f, a.getY() + 6.0f }));
+        }
+        g.setColour (recording ? recColour : theme::textDim);
+        g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
+        g.drawText (juce::String (status).toUpperCase(), a.withTrimmedLeft (recording ? 14.0f : 0.0f).removeFromTop (12.0f), juce::Justification::centredLeft);
+        g.setColour (theme::textDim.withAlpha (0.7f));
+        g.setFont (juce::FontOptions (9.0f));
+        g.drawText (juce::String (bars) + (bars == 1 ? " bar at the host tempo" : " bars at the host tempo"),
+                    a.removeFromBottom (10.0f), juce::Justification::centredRight);
+    }
+
     // =========================================================================
     // FxCard
     // =========================================================================
@@ -483,6 +575,15 @@ namespace lumen
                     addAndMakeVisible (*toggles.back());
                     break;
             }
+        }
+
+        if (spec.onButton != nullptr)
+        {
+            headerButton = std::make_unique<juce::TextButton> (spec.buttonText);
+            headerButton->setTooltip (spec.buttonTooltip);
+            headerButton->setColour (juce::TextButton::textColourOffId, spec.colour);
+            headerButton->onClick = spec.onButton;
+            addAndMakeVisible (*headerButton);
         }
     }
 
@@ -541,6 +642,8 @@ namespace lumen
         r.removeFromBottom (pad);
         r.removeFromTop (headerH);
         power.setBounds (pad, 11, 22, 22);
+        if (headerButton != nullptr)
+            headerButton->setBounds (getWidth() - pad - 62, 11, 62, 20);
 
         // Knobs along the bottom, evenly spread.
         auto knobRow = r.removeFromBottom (knobRowH);
@@ -558,7 +661,7 @@ namespace lumen
             auto row = r.removeFromBottom (optionRowH);
             for (auto it = toggles.rbegin(); it != toggles.rend(); ++it)
             {
-                (*it)->setBounds (row.removeFromRight (84));
+                (*it)->setBounds (row.removeFromRight (toggles.size() > 1 || choices.size() > 1 ? 50 : 84));
                 row.removeFromRight (6);
             }
             const int n = (int) choices.size();
@@ -574,9 +677,9 @@ namespace lumen
     }
 
     // =========================================================================
-    // The eight cards
+    // The ten cards
     // =========================================================================
-    std::vector<std::unique_ptr<FxCard>> makeFxCards (const UiContext& ctx)
+    std::vector<std::unique_ptr<FxCard>> makeFxCards (const UiContext& ctx, const FxActions& actions)
     {
         using C = FxCard::Control;
         using param::fx;
@@ -603,8 +706,16 @@ namespace lumen
             { FxKind::Reverb, "REVERB", tag ({ "SPACE", "TAIL", "AIR" }), theme::forFx (5), fx ("Reverb", "on"),
               { { fx ("Reverb", "size"), "Size" }, { fx ("Reverb", "damping"), "Damping" }, { fx ("Reverb", "width"), "Width" }, { fx ("Reverb", "mix"), "Mix" } } },
 
+            { FxKind::Convolution, "CONVOLUTION", tag ({ "REAL", "SPACES" }), theme::forFx (7), fx ("Conv", "on"),
+              { { fx ("Conv", "space"), "SPACE", C::Choice }, { fx ("Conv", "predelay"), "Pre-Delay" }, { fx ("Conv", "tone"), "Tone" }, { fx ("Conv", "mix"), "Mix" } },
+              "LOAD IR", "Load your own impulse response (WAV, AIFF, FLAC, Ogg) and switch Space to User IR", actions.loadImpulseResponse },
+
             { FxKind::Compressor, "COMPRESSOR", tag ({ "GLUE", "PUNCH", "LEVEL" }), theme::forFx (6), fx ("Comp", "on"),
               { { fx ("Comp", "threshold"), "Threshold" }, { fx ("Comp", "ratio"), "Ratio" }, { fx ("Comp", "makeup"), "Makeup" } } },
+
+            { FxKind::Looper, "LOOPER", tag ({ "RECORD", "LAYER" }), theme::forFx (8), param::loop ("on"),
+              { { param::loop ("rec"), "REC", C::Toggle }, { param::loop ("length"), "LENGTH", C::Choice }, { param::loop ("level"), "Loop Level" } },
+              "CLEAR", "Erase the loop", actions.clearLoop },
 
             { FxKind::Arp, "ARPEGGIATOR", tag ({ "STEP", "PATTERN", "PULSE" }), theme::arp, param::arp ("on"),
               { { param::arp ("mode"), "MODE", C::Choice }, { param::arp ("rate"), "RATE", C::Choice },

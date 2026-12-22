@@ -39,6 +39,11 @@ fxComp_makeup|float|0;24;1
 fxComp_on|bool|
 fxComp_ratio|float|1;20;0.5
 fxComp_threshold|float|-40;0;1
+fxConv_mix|float|0;1;1
+fxConv_on|bool|
+fxConv_predelay|float|0;0.2;1
+fxConv_space|choice|Room;Hall;Cathedral;Plate;Spring;Reverse;User IR
+fxConv_tone|float|0;1;1
 fxDelay_feedback|float|0;0.95;1
 fxDelay_mix|float|0;1;1
 fxDelay_on|bool|
@@ -63,10 +68,19 @@ fxReverb_mix|float|0;1;1
 fxReverb_on|bool|
 fxReverb_size|float|0;1;1
 fxReverb_width|float|0;1;1
+glide|float|0;2;0.4
+lfo1_division|choice|4 bars;2 bars;1 bar;1/2;1/4;1/8;1/16;1/4 T;1/8 T;1/16 T;1/4 D;1/8 D
 lfo1_rate|float|0.01;20;0.3
 lfo1_shape|choice|Sine;Triangle;Saw;Square;S&H
+lfo1_sync|bool|
+lfo2_division|choice|4 bars;2 bars;1 bar;1/2;1/4;1/8;1/16;1/4 T;1/8 T;1/16 T;1/4 D;1/8 D
 lfo2_rate|float|0.01;20;0.3
 lfo2_shape|choice|Sine;Triangle;Saw;Square;S&H
+lfo2_sync|bool|
+loop_length|choice|1 bar;2 bars;4 bars;8 bars
+loop_level|float|0;1;1
+loop_on|bool|
+loop_rec|bool|
 macro1|float|0;1;1
 macro2|float|0;1;1
 macro3|float|0;1;1
@@ -145,9 +159,10 @@ oscA_specRes|float|0;1;1
 oscA_spectral|bool|
 oscA_speed|float|0;4;0.5
 oscA_stretch|float|-1;1;1
-oscA_table|choice|Basic Shapes;Pulse Width;Formant Sweep;Harmonic Build
+oscA_table|choice|Basic Shapes;Pulse Width;Formant Sweep;Harmonic Build;Vowels;Hollow;Resonant Sweep;Comb Sweep;Drawbars;Double Saw;Octaves;Glitter;Sync Sweep;FM Ladder;FM Metal;Fold;Digital Steps
 oscA_tilt|float|-1;1;1
 oscA_unison|int|1;8
+oscA_width|float|0;1;1
 oscB_blur|float|0;1;1
 oscB_detune|float|0;1;1
 oscB_even|float|0;1;1
@@ -169,9 +184,10 @@ oscB_specRes|float|0;1;1
 oscB_spectral|bool|
 oscB_speed|float|0;4;0.5
 oscB_stretch|float|-1;1;1
-oscB_table|choice|Basic Shapes;Pulse Width;Formant Sweep;Harmonic Build
+oscB_table|choice|Basic Shapes;Pulse Width;Formant Sweep;Harmonic Build;Vowels;Hollow;Resonant Sweep;Comb Sweep;Drawbars;Double Saw;Octaves;Glitter;Sync Sweep;FM Ladder;FM Metal;Fold;Digital Steps
 oscB_tilt|float|-1;1;1
 oscB_unison|int|1;8
+oscB_width|float|0;1;1
 oscC_blur|float|0;1;1
 oscC_detune|float|0;1;1
 oscC_even|float|0;1;1
@@ -193,7 +209,9 @@ oscC_specRes|float|0;1;1
 oscC_spectral|bool|
 oscC_speed|float|0;4;0.5
 oscC_stretch|float|-1;1;1
-oscC_table|choice|Basic Shapes;Pulse Width;Formant Sweep;Harmonic Build
+oscC_table|choice|Basic Shapes;Pulse Width;Formant Sweep;Harmonic Build;Vowels;Hollow;Resonant Sweep;Comb Sweep;Drawbars;Double Saw;Octaves;Glitter;Sync Sweep;FM Ladder;FM Metal;Fold;Digital Steps
 oscC_tilt|float|-1;1;1
 oscC_unison|int|1;8
+oscC_width|float|0;1;1
 pitch|float|-24;24;1
+voiceMode|choice|Poly;Mono;Legato

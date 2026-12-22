@@ -1,6 +1,7 @@
 // Offline render test: plays a chord through the real processor, checks the
 // output is sane, and writes build/render-test.wav for listening.
 #include "PluginProcessor.h"
+#include "dsp/ImpulseResponses.h"
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <functional>
 #include <iostream>
@@ -763,6 +764,148 @@ int main (int argc, char** argv)
             good += ok ? 1 : 0;
         }
         check (good == names.size(), "wavetables: all " + juce::String (names.size()) + " tables render cleanly across their range");
+    }
+
+    // 16) v0.6: convolution reverb
+    {
+        using namespace lumen::param;
+        const auto spaces = lumen::ir::names();
+
+        // RMS of a 0.5 s window starting `after` seconds after the note is released (at 1.5 s).
+        auto tail = [&] (int space, double after, double seconds = 4.5, double* cpu = nullptr)
+        {
+            LumenProcessor proc;
+            if (space >= 0)
+            {
+                setParam (proc, fx ("Conv", "on"), 1.0f);
+                setParam (proc, fx ("Conv", "space"), (float) space);
+                setParam (proc, fx ("Conv", "mix"), 1.0f);
+            }
+            setParam (proc, env (0, "release"), 0.01f);
+            juce::AudioBuffer<float> out (2, (int) (sr * seconds));
+            const auto start = juce::Time::getMillisecondCounterHiRes();
+            const auto r = render (proc, out, sr, block);
+            if (cpu != nullptr)
+                *cpu = (juce::Time::getMillisecondCounterHiRes() - start) / (seconds * 1000.0) * 100.0;
+            return r.finite && r.peak < 1.5f ? out.getRMSLevel (0, (int) (sr * (1.5 + after)), (int) (sr * 0.5)) : -1.0f;
+        };
+
+        const float dry = tail (-1, 0.1);
+        int good = 0;
+        for (int sp = 0; sp < (int) lumen::ir::User; ++sp)
+        {
+            const float t = tail (sp, 0.1);
+            std::cout << "    convolution " << spaces[sp] << ": tail rms " << t << "\n";
+            good += t > dry * 10.0f + 1.0e-4f ? 1 : 0;
+        }
+        check (good == (int) lumen::ir::User, "convolution: every built-in space is finite, bounded and leaves a tail");
+
+        double cpu = 0.0;
+        const float cathedral = tail (lumen::ir::Cathedral, 2.0, 4.5, &cpu), room = tail (lumen::ir::Room, 2.0);
+        std::cout << "Convolution 2 s after release: cathedral " << cathedral << ", room " << room << "; cathedral render " << cpu << "% of one core (with the synth)\n";
+        check (cathedral > room * 20.0f + 1.0e-5f, "convolution: the cathedral rings far longer than the room");
+        check (cpu < 25.0, "convolution: a 4.5 s space stays affordable");
+
+        // Your own impulse response: a click and one echo 0.5 s later. It must survive save / load.
+        const auto irFile = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("lumen-test-ir.wav");
+        {
+            juce::AudioBuffer<float> ir (1, (int) (sr * 0.6));
+            ir.clear();
+            ir.setSample (0, 0, 1.0f);
+            ir.setSample (0, (int) (sr * 0.5), 0.8f);
+            irFile.deleteFile();
+            juce::WavAudioFormat wav;
+            std::unique_ptr<juce::AudioFormatWriter> writer (wav.createWriterFor (new juce::FileOutputStream (irFile), sr, 1, 24, {}, 0));
+            if (writer != nullptr)
+                writer->writeFromAudioSampleBuffer (ir, 0, ir.getNumSamples());
+        }
+        auto echo = [&] (LumenProcessor& proc)
+        {
+            setParam (proc, fx ("Conv", "on"), 1.0f);
+            setParam (proc, fx ("Conv", "space"), (float) lumen::ir::User);
+            setParam (proc, fx ("Conv", "mix"), 1.0f);
+            setParam (proc, env (0, "release"), 0.01f);
+            juce::AudioBuffer<float> out (2, (int) (sr * 2.5));
+            render (proc, out, sr, block);
+            // The note ends at 1.5 s: only the 0.5 s echo can still sound at 1.6 .. 1.9 s, nothing after 2.1 s.
+            return std::pair<float, float> { out.getRMSLevel (0, (int) (sr * 1.6), (int) (sr * 0.3)), out.getRMSLevel (0, (int) (sr * 2.15), (int) (sr * 0.3)) };
+        };
+        LumenProcessor a;
+        juce::String error;
+        const bool loaded = a.loadConvolutionFile (irFile, error);
+        const auto [during, after] = echo (a);
+        std::cout << "User IR echo: " << during << " during, " << after << " after\n";
+        check (loaded && during > 0.01f && after < during * 0.05f, "convolution: a loaded impulse response is what you hear");
+
+        juce::MemoryBlock blob;
+        a.getStateInformation (blob);
+        LumenProcessor b;
+        b.setStateInformation (blob.getData(), (int) blob.getSize());
+        const auto [during2, after2] = echo (b);
+        check (b.getConvolutionFileName() == "lumen-test-ir" && during2 > 0.01f && after2 < during2 * 0.05f,
+               "convolution: the impulse response is restored with the project");
+        irFile.deleteFile();
+    }
+
+    // 17) v0.6: looper (1 bar at 120 bpm = 2 s)
+    {
+        using namespace lumen::param;
+        LumenProcessor proc;
+        setParam (proc, env (0, "release"), 0.01f);
+        setParam (proc, loop ("length"), 0.0f);
+        setParam (proc, loop ("on"), 1.0f);
+        setParam (proc, loop ("rec"), 1.0f);
+        proc.prepareToPlay (sr, block);
+
+        const int bps = (int) sr / block;
+        juce::AudioBuffer<float> buf (2, block);
+        bool finite = true;
+        // Runs `seconds` of audio and returns its level; a note sounds during [noteFrom, noteTo) seconds.
+        auto run = [&] (double seconds, double noteFrom = -1.0, double noteTo = -1.0)
+        {
+            double sumSq = 0.0;
+            const int blocks = (int) (seconds * bps);
+            for (int b = 0; b < blocks; ++b)
+            {
+                juce::MidiBuffer midi;
+                if (b == (int) (noteFrom * bps)) midi.addEvent (juce::MidiMessage::noteOn (1, 57, 0.8f), 0);
+                if (b == (int) (noteTo * bps))   midi.addEvent (juce::MidiMessage::noteOff (1, 57), 0);
+                proc.processBlock (buf, midi);
+                for (int i = 0; i < block; ++i)
+                {
+                    const float v = buf.getSample (0, i);
+                    finite = finite && std::isfinite (v);
+                    sumSq += (double) v * v;
+                }
+            }
+            return std::sqrt (sumSq / juce::jmax (1, blocks * block));
+        };
+
+        const double played  = run (1.0, 0.0, 0.9);   // first half of the bar: a note, recorded
+        const double silence = run (1.0);             // second half: nothing
+        setParam (proc, loop ("rec"), 0.0f);
+        const double loopA = run (1.0), loopB = run (1.0);   // second time round: the loop alone
+        std::cout << "Looper: played " << played << ", then " << silence << "; loop plays " << loopA << ", then " << loopB << "\n";
+        check (finite && loopA > played * 0.8 && loopA < played * 1.2 && loopB < played * 0.05,
+               "looper: plays back what was recorded, in time");
+
+        setParam (proc, loop ("rec"), 1.0f);          // overdub the silent half
+        run (1.0);
+        const double dub = run (1.0, 0.0, 0.9);
+        setParam (proc, loop ("rec"), 0.0f);
+        const double a2 = run (1.0), b2 = run (1.0);
+        check (dub > played * 0.5 && a2 > played * 0.8 && b2 > played * 0.8, "looper: overdub adds to the loop without erasing it");
+
+        setParam (proc, loop ("on"), 0.0f);
+        run (0.1);
+        const double off = run (1.0);
+        setParam (proc, loop ("on"), 1.0f);
+        const double again = run (1.0);
+        check (off < played * 0.01 && again > played * 0.8, "looper: off is silent and keeps the loop");
+
+        proc.clearLoop();
+        run (0.1);
+        check (run (1.0) < played * 0.01 && finite, "looper: Clear erases the loop");
     }
 
     // 13) Parameter freeze: saved projects identify parameters by ID and store

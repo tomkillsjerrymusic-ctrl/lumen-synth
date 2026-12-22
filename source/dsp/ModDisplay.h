@@ -14,6 +14,8 @@ namespace lumen
         std::array<std::atomic<float>, param::tgt::count> offsets {};
         std::array<std::atomic<float>, param::numLfos> lfoPhase {};
         std::array<std::atomic<float>, param::numOscs> resynthPos {};   // playhead 0..1 per oscillator
+        std::atomic<float> loopPos { 0.0f };    // looper playhead 0..1
+        std::atomic<int> loopState { 0 };       // 0 = empty, 1 = recording its first pass, 2 = has a loop
         std::atomic<int> owner { -1 };          // voice id, -1 = nothing playing
         std::atomic<float> modWheel { 0.0f };   // 0..1, written by the processor
         std::atomic<float> bpm { 120.0f };      // host tempo, written by the processor every block

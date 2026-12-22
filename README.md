@@ -3,9 +3,9 @@
 A hybrid wavetable + additive synthesizer plug-in (VST3, Windows first).
 Every oscillator can switch between a **Wave** view and a **Spectral** (partials) view.
 
-Status: **v0.5.1 beta**: 3 oscillators (Wavetable, Additive or Resynth, with a Spectral switch), 2 filters,
-3 envelopes, 2 LFOs (free or tempo-synced), 8 macros, 16-slot mod matrix, Poly / Mono / Legato with glide,
-effects rack, arpeggiator and 16 factory presets. See `research/` for the full design.
+Status: **v0.6.0 beta**: 3 oscillators (Wavetable, Additive or Resynth, with a Spectral switch), 2 filters,
+3 envelopes, 2 LFOs (free or tempo-synced), 8 macros, a 16-cable modulation patch bay, Poly / Mono / Legato with glide,
+effects rack with convolution reverb, a looper, arpeggiator and 16 factory presets. See `research/` for the full design.
 
 **Layout** (the window scales as one piece; drag the corner)
 - **Header:** presets, page tabs, sounding voices, output meter, Master.
@@ -22,13 +22,18 @@ effects rack, arpeggiator and 16 factory presets. See `research/` for the full d
   - **Voice:** Poly / Mono / Legato, **Glide**, Pitch, bend range, quick arpeggiator controls, VEL and MW chips.
   - **Alt+drag** a knob to change modulation depth, **right-click** to list or remove its modulation.
     Hover a knob to read its value.
-- **FX:** eight cards, one per effect: Distortion, EQ, Chorus, Phaser, Delay (tempo-synced,
-  ping-pong), Reverb, Compressor, and the Arpeggiator (Up / Down / Up-Down / Random / As Played,
+- **FX:** ten cards: Distortion, EQ, Chorus, Phaser, Delay (tempo-synced,
+  ping-pong), Reverb, Convolution, Compressor, Looper and the Arpeggiator (Up / Down / Up-Down / Random / As Played,
   1-4 octaves, gate). Each card has its own colour, a power button and a live display drawn from
   its knobs: the distortion shaper, the real EQ curve, the compressor's transfer curve, delay taps,
   the arpeggiator's step pattern. A card glows and animates while it is on; the delay pulse and the
   arpeggiator playhead move at the host tempo.
-- **Matrix:** all 16 slots with source, target and bipolar amount.
+- **Patch:** the modulation matrix as a patch bay. Sources (LFOs, envelopes, velocity, mod wheel,
+  macros) have output jacks along the top; every modulatable parameter has an input jack.
+  Drag from jack to jack to plug a cable (16 available), drag a plugged input away to move it
+  or drop it in space to unplug, and use the mouse wheel on an input to change the amount.
+  The cable list below gives exact amounts. It is the same modulation as the rings on the knobs:
+  either view edits the other.
 - **Easy:** big spectrum / wavetable display and the 8 macros only.
 - **Bottom:** pitch-bend and mod wheels, keyboard.
 
@@ -57,6 +62,18 @@ stretched spectra use a shared bank of 96 sine oscillators.
 ![Lumen synth page](research/lumen-m7-synth.png)
 
 ![FX page](research/lumen-fx-cards.png)
+
+![Patch bay](research/lumen-patch-bay.png)
+
+**Convolution reverb:** six built-in spaces (Room, Hall, Cathedral, Plate, Spring, Reverse),
+generated at your project's sample rate, with Pre-Delay, Tone and Mix. **LOAD IR** loads your own
+impulse response (WAV / AIFF / FLAC / Ogg, up to 10 s) and selects **User IR**. Projects and presets
+remember the file's location, not its audio: if the file moves, User IR falls back to the Hall.
+
+**Looper:** switch it on, choose a **Length** (1 to 8 bars at the host tempo) and press **REC**.
+Play: the first pass records, then the loop plays back. REC again overdubs on top; **CLEAR** erases.
+Switching the looper off silences it but keeps the loop. It records Lumen's output after the
+effects, holds up to 32 seconds, and is not saved with the project.
 
 ![Resynthesis](research/lumen-m4-resynth.png)
 
@@ -104,6 +121,7 @@ Outputs:
 | M5 ✅ | FX rack, arpeggiator, Easy page, macros, presets |
 | M6 ✅ | Beta: parameter freeze, CPU tuning, pluginval strictness 10, release package |
 | M7 ✅ | UI overhaul (one-page Synth layout, per-oscillator displays, filter curves, envelope editor, macro rail, wheels, meter), Mono / Legato + glide, unison width, LFO tempo sync |
+| M8 ✅ | Patch bay view of the modulation matrix, convolution reverb, looper |
 
 ## Compatibility promise (since v0.4.0)
 

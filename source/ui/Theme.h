@@ -30,8 +30,9 @@ namespace lumen::theme
     inline juce::Colour forFx (int i)
     {
         static const juce::uint32 colours[] = { 0xffff6b4a, 0xffb4e04a, 0xff4ac8ff, 0xffb07aff,
-                                                0xff5a8cff, 0xffff6fb5, 0xffffc24a };
-        return juce::Colour (colours[juce::jlimit (0, 6, i)]);
+                                                0xff5a8cff, 0xffff6fb5, 0xffffc24a,
+                                                0xff4fe0c0, 0xffff5c7a };   // 7 = convolution, 8 = looper
+        return juce::Colour (colours[juce::jlimit (0, 8, i)]);
     }
 
     // Modulation sources: every ring, chip and matrix row uses these.

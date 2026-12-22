@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "dsp/ImpulseResponses.h"
 
 using namespace lumen;
 
@@ -31,7 +32,7 @@ LumenEditor::LumenEditor (LumenProcessor& p)
     // ---- Header -----------------------------------------------------------------
     content.addAndMakeVisible (presetBar);
 
-    const char* tabNames[] = { "EASY", "SYNTH", "FX", "MATRIX" };
+    const char* tabNames[] = { "EASY", "SYNTH", "FX", "PATCH" };
     const char* tabIds[]   = { "easyTab", "mainTab", "fxTab", "matrixTab" };
     for (int i = 0; i < numPages; ++i)
     {
@@ -72,15 +73,15 @@ LumenEditor::LumenEditor (LumenProcessor& p)
     modPanel.select (processor.lastModTab);
 
     // ---- FX page ------------------------------------------------------------------
-    fxCards = makeFxCards (ctx);
+    fxCards = makeFxCards (ctx, { [this] { chooseImpulseResponse(); }, [this] { processor.clearLoop(); } });
     for (auto& card : fxCards)
         fxPage.addAndMakeVisible (*card);
 
     // ---- Easy + Matrix pages --------------------------------------------------------
     easyPage = std::make_unique<EasyPage> (s, processor.getWavetables(), matrix, ctx.display);
     content.addChildComponent (*easyPage);
-    matrixView = std::make_unique<MatrixView> (s, matrix);
-    content.addChildComponent (*matrixView);
+    patchBay = std::make_unique<PatchBay> (s, matrix);
+    content.addChildComponent (*patchBay);
 
     // ---- Resynthesis sample loading (every oscillator display) ----------------------
     std::vector<HeroDisplay*> displays { &easyPage->getHero() };
@@ -150,6 +151,35 @@ void LumenEditor::loadSample (int osc, const juce::File& file)
     set (param::osc (osc, "pos"), 0.0f);   // play from the start of the new sample
 }
 
+void LumenEditor::chooseImpulseResponse()
+{
+    irChooser = std::make_unique<juce::FileChooser> ("Load an impulse response",
+                                                     juce::File::getSpecialLocation (juce::File::userMusicDirectory),
+                                                     "*.wav;*.aif;*.aiff;*.flac;*.ogg");
+    juce::Component::SafePointer<LumenEditor> safe (this);
+    irChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                            [safe] (const juce::FileChooser& fc)
+                            {
+                                if (safe == nullptr || ! fc.getResult().existsAsFile())
+                                    return;
+                                juce::String error;
+                                if (! safe->processor.loadConvolutionFile (fc.getResult(), error))
+                                {
+                                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Couldn't load impulse response", error);
+                                    return;
+                                }
+                                // Switch the card to the file that was just loaded.
+                                for (const auto& [id, value] : { std::pair<juce::String, float> { param::fx ("Conv", "space"), (float) ir::User },
+                                                                 { param::fx ("Conv", "on"), 1.0f } })
+                                {
+                                    auto* p = safe->processor.apvts.getParameter (id);
+                                    p->beginChangeGesture();
+                                    p->setValueNotifyingHost (p->convertTo0to1 (value));
+                                    p->endChangeGesture();
+                                }
+                            });
+}
+
 void LumenEditor::showPage (int page)
 {
     page = juce::jlimit (0, numPages - 1, page);
@@ -160,7 +190,7 @@ void LumenEditor::showPage (int page)
     easyPage->setVisible (page == easy);
     mainPage.setVisible (page == main);
     fxPage.setVisible (page == effects);
-    matrixView->setVisible (page == matrixPage);
+    patchBay->setVisible (page == matrixPage);
     rail.setVisible (page != easy);
 }
 
@@ -190,7 +220,7 @@ void LumenEditor::timerCallback()
             break;
         case effects:    for (auto& card : fxCards) card->refresh (1.0f / 30.0f); break;   // timer runs at 30 Hz
         case easy:       easyPage->refresh(); break;
-        case matrixPage: matrixView->refresh(); break;
+        case matrixPage: patchBay->refresh(); break;
         default:         break;
     }
 }
@@ -269,7 +299,7 @@ void LumenEditor::layoutContent()
     area.removeFromLeft (gap);
     mainPage.setBounds (area);
     fxPage.setBounds (area);
-    matrixView->setBounds (area);
+    patchBay->setBounds (area);
 
     // Synth page: oscillators | filters on top, modulators | voice below
     auto page = mainPage.getLocalBounds();
@@ -291,9 +321,9 @@ void LumenEditor::layoutContent()
     page.removeFromLeft (gap);
     voicePanel.setBounds (page);
 
-    // FX page: 2 rows x 4 cards in signal order, arpeggiator last
+    // FX page: 2 rows x 5 cards: effects in signal order, then looper and arpeggiator
     auto fxArea = fxPage.getLocalBounds();
-    constexpr int fxCols = 4, fxRows = 2;
+    constexpr int fxCols = 5, fxRows = 2;
     const int cardW = (fxArea.getWidth() - (fxCols - 1) * gap) / fxCols;
     const int cardH = (fxArea.getHeight() - (fxRows - 1) * gap) / fxRows;
     for (int i = 0; i < (int) fxCards.size(); ++i)
