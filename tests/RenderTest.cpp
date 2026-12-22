@@ -131,8 +131,11 @@ static int screenshot (const juce::File& file, int page, const juce::String& pre
 
     if (preset == "fxdemo")   // every effect and the arpeggiator on, for the FX page
     {
-        for (auto* unit : { "Dist", "Eq", "Chorus", "Phaser", "Delay", "Reverb", "Comp" })
+        for (auto* unit : { "Dist", "Eq", "Chorus", "Phaser", "Delay", "Reverb", "Conv", "Comp" })
             setParam (proc, fx (unit, "on"), 1.0f);
+        setParam (proc, fx ("Conv", "space"), 2.0f);   // Cathedral
+        setParam (proc, loop ("on"), 1.0f);
+        setParam (proc, loop ("rec"), 1.0f);
         setParam (proc, arp ("on"), 1.0f);
         setParam (proc, arp ("octaves"), 2.0f);
         setParam (proc, fx ("Dist", "drive"), 0.55f);
@@ -140,6 +143,12 @@ static int screenshot (const juce::File& file, int page, const juce::String& pre
         setParam (proc, fx ("Eq", "mid"), -6.0f);
         setParam (proc, fx ("Eq", "high"), 4.0f);
         setParam (proc, fx ("Delay", "feedback"), 0.6f);
+        for (int b = 0; b < 900; ++b)   // ~4.8 s: the looper is part-way through recording its first pass
+        {
+            juce::MidiBuffer midi;
+            if (b == 0) midi.addEvent (juce::MidiMessage::noteOn (1, 57, 0.9f), 0);
+            proc.processBlock (buf, midi);
+        }
     }
 
     if (preset == "resynth")
