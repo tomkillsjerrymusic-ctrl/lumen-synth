@@ -149,7 +149,7 @@ bool LumenProcessor::loadConvolutionFile (const juce::File& file, juce::String& 
     }
 
     // Impulse responses longer than 10 s are cut: they would cost a lot of CPU.
-    const auto length = (int) juce::jmin<juce::int64> (reader->lengthInSamples, (juce::int64) (reader->sampleRate * 10.0));
+    const auto length = (int) std::min<juce::int64> (reader->lengthInSamples, (juce::int64) (reader->sampleRate * 10.0));
     juce::AudioBuffer<float> audio ((int) juce::jmin (2u, reader->numChannels), length);
     reader->read (&audio, 0, length, 0, true, audio.getNumChannels() > 1);
 
@@ -171,7 +171,7 @@ bool LumenProcessor::loadResynthFile (int osc, const juce::File& file, juce::Str
         return false;
     }
 
-    const auto length = (int) juce::jmin<juce::int64> (reader->lengthInSamples, (juce::int64) (reader->sampleRate * 30.0));
+    const auto length = (int) std::min<juce::int64> (reader->lengthInSamples, (juce::int64) (reader->sampleRate * 30.0));
     juce::AudioBuffer<float> audio ((int) juce::jmin (2u, reader->numChannels), length);
     reader->read (&audio, 0, length, 0, true, audio.getNumChannels() > 1);
 
