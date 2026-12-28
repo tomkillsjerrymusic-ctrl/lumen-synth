@@ -1,0 +1,52 @@
+name: Linux build
+
+# Builds and tests Lumen on Linux, and keeps the packaged build as a
+# downloadable artifact. Runs on every push to main and on demand.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    # The oldest supported runner, so the build also runs on newer distributions.
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install JUCE dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build pkg-config xvfb \
+            libasound2-dev libjack-jackd2-dev \
+            libfreetype6-dev libfontconfig1-dev \
+            libx11-dev libxcomposite-dev libxcursor-dev libxext-dev \
+            libxinerama-dev libxrandr-dev libxrender-dev \
+            libgl1-mesa-dev fonts-dejavu-core
+
+      - name: Build, test and package
+        env:
+          CMAKE_GENERATOR: Ninja
+        run: bash scripts/package.sh
+
+      - name: Test log
+        if: always()
+        run: cat build/render-test.log || true
+
+      - name: Screenshot (checks the editor draws on Linux)
+        run: |
+          cd build
+          xvfb-run -a LumenRenderTest_artefacts/Release/LumenRenderTest --screenshot lumen-linux.png 1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lumen-linux
+          path: |
+            dist/*.tar.gz
+            build/lumen-linux.png
+          if-no-files-found: error

@@ -1,6 +1,6 @@
 # Lumen
 
-A hybrid wavetable + additive synthesizer plug-in (VST3, Windows first).
+A hybrid wavetable + additive synthesizer plug-in (VST3 and standalone, for Windows and Linux).
 Every oscillator can switch between a **Wave** view and a **Spectral** (partials) view.
 
 Status: **v0.6.0 beta**: 3 oscillators (Wavetable, Additive or Resynth, with a Spectral switch), 2 filters,
@@ -108,6 +108,30 @@ powershell -ExecutionPolicy Bypass -File scripts/package.ps1
 Outputs:
 - `build/Lumen_artefacts/Release/VST3/Lumen.vst3`: copy to `C:\Program Files\Common Files\VST3\` to use in your DAW
 - `build/Lumen_artefacts/Release/Standalone/Lumen.exe`: runs without a DAW
+
+## Build (Linux)
+
+Requirements: GCC or Clang with C++20, CMake ≥ 3.22, Git, and the JUCE dependencies. On Debian / Ubuntu:
+
+```bash
+sudo apt install build-essential cmake pkg-config libasound2-dev libjack-jackd2-dev \
+  libfreetype6-dev libfontconfig1-dev libx11-dev libxcomposite-dev libxcursor-dev \
+  libxext-dev libxinerama-dev libxrandr-dev libxrender-dev libgl1-mesa-dev
+```
+
+```bash
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+```
+
+Or build, test and package in one go (writes `dist/Lumen-<version>-linux-<arch>.tar.gz`): `scripts/package.sh`
+
+Outputs:
+- `build/Lumen_artefacts/Release/VST3/Lumen.vst3`: copy to `~/.vst3/` to use in your DAW (Reaper, Bitwig, Ardour, ...)
+- `build/Lumen_artefacts/Release/Standalone/Lumen`: runs without a DAW (ALSA or JACK)
+
+The tests run headless with `xvfb-run build/LumenRenderTest_artefacts/Release/LumenRenderTest`.
+Every push is built and tested on Ubuntu 22.04 by the "Linux build" GitHub Action, which keeps the packaged build as an artifact.
 
 ## Roadmap
 

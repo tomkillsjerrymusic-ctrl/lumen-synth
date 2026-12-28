@@ -61,6 +61,11 @@ target_sources(Lumen PRIVATE ${LUMEN_SOURCES})
 # The spectral sine banks need float re-association to vectorise their sum.
 if (MSVC)
     set_source_files_properties(source/dsp/SpectralOscillator.cpp PROPERTIES COMPILE_OPTIONS "/fp:fast")
+else()
+    # GCC / Clang (Linux, macOS): the same permission, without -ffast-math's
+    # assumption that NaN and infinity never occur.
+    set_source_files_properties(source/dsp/SpectralOscillator.cpp PROPERTIES
+        COMPILE_OPTIONS "-fno-math-errno;-fno-trapping-math;-fno-signed-zeros;-fassociative-math")
 endif()
 
 target_include_directories(Lumen PRIVATE source)
